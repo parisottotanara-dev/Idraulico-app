@@ -1,7 +1,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '30';
+const APP_VERSION = '31';
 const KEY = 'idraulico.data.v1';
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -48,6 +48,7 @@ function normalize(d) {
     jobs: Array.isArray(d.jobs) ? d.jobs : [],
     quotes: Array.isArray(d.quotes) ? d.quotes : [],
     todo: Array.isArray(d.todo) ? d.todo : [],
+    bolle: Array.isArray(d.bolle) ? d.bolle : [],
     materials: Array.isArray(d.materials) ? d.materials : [],
     moves: Array.isArray(d.moves) ? d.moves : [],
     settings: Object.assign({ lastBackup: null, hideInstall: false }, d.settings || {})
@@ -307,9 +308,11 @@ const moreBtn = (total, shown, act) => total > shown ? `<button class="btn full"
 function viewLavori() {
   const unpaid = db.jobs.filter(isUnpaid);
   const f = [['tutti', 'Tutti'], ['programmati', 'Programmati'], ['completati', 'Completati'], ['incassare', `Da incassare${unpaid.length ? ' (' + unpaid.length + ')' : ''}`], ['importanti', '★ Importanti']];
-  const sw = `<div class="seg big-seg"><button class="${S.lavMode !== 'preventivi' ? 'on' : ''}" data-a="lavMode" data-id="lavori">${ICON.calendar} Lavori</button>
-    <button class="${S.lavMode === 'preventivi' ? 'on' : ''}" data-a="lavMode" data-id="preventivi">${ICON.doc} Preventivi${db.quotes.length ? ' (' + db.quotes.length + ')' : ''}</button></div>`;
+  const sw = `<div class="seg big-seg"><button class="${S.lavMode !== 'preventivi' && S.lavMode !== 'bolle' ? 'on' : ''}" data-a="lavMode" data-id="lavori">${ICON.calendar} Lavori</button>
+    <button class="${S.lavMode === 'preventivi' ? 'on' : ''}" data-a="lavMode" data-id="preventivi">${ICON.doc} Preventivi</button>
+    <button class="${S.lavMode === 'bolle' ? 'on' : ''}" data-a="lavMode" data-id="bolle">📄 Bolle</button></div>`;
   if (S.lavMode === 'preventivi') return { title: 'Lavori', html: sw + viewQuotes() };
+  if (S.lavMode === 'bolle') return { title: 'Lavori', html: sw + viewBolle() };
   return {
     title: 'Lavori',
     html: sw + `<input id="q" class="search" type="search" placeholder="Cerca cliente, lavoro, indirizzo, n. bolla…" value="${esc(S.q)}">
@@ -337,6 +340,7 @@ function viewJob(j) {
         ${j.address ? `<button class="btn" data-a="mapChoice" data-id="${j.id}">${ICON.map} Mappa</button>` : ''}
         <button class="btn" data-a="editJob" data-id="${j.id}">${ICON.edit} Modifica</button>
         ${j.status === 'programmato' && j.date >= today() && calState(j) !== 'ok' ? `<button class="btn" data-a="addToCal" data-id="${j.id}">${ICON.calendar} ${calState(j) === 'changed' ? 'Aggiorna nel Calendario' : 'Aggiungi al Calendario'}</button>` : ''}
+        ${typeof jobBolla === 'function' ? `<button class="btn" data-a="newBollaForJob" data-id="${j.id}">📄 ${jobBolla(j) ? 'Bolla n. ' + esc(jobBolla(j).number) : 'Crea bolla di lavoro'}</button>` : ''}
         ${j.quoteId && getQuote(j.quoteId) ? `<button class="btn" data-a="openQuote" data-id="${j.quoteId}">${ICON.doc} Preventivo ${esc(getQuote(j.quoteId).number)}</button>` : ''}
         ${j.status === 'programmato' ? `<button class="btn green" data-a="completeJob" data-id="${j.id}">${ICON.check} Completato</button>` : ''}
       </div>
@@ -523,7 +527,10 @@ function render() {
   openSwipe = null; drag = null;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.id === S.tab));
   let v;
-  if (S.recap) {
+  if (S.bollaId && typeof getBolla === 'function' && !getBolla(S.bollaId)) S.bollaId = null;
+  if (S.bollaId) {
+    v = viewBolla(getBolla(S.bollaId));
+  } else if (S.recap) {
     v = viewRecap(S.recap);
   } else if (S.quoteId) {
     const q = getQuote(S.quoteId);
@@ -535,11 +542,11 @@ function render() {
     v = viewJob(j);
   } else v = VIEWS[S.tab]();
   $('#title').textContent = v.title;
-  $('#back').hidden = !S.jobId && !S.quoteId && !S.recap;
+  $('#back').hidden = !S.jobId && !S.quoteId && !S.recap && !S.bollaId;
   const warn = (saveFailed || !storageWorks())
     ? `<div class="hint" style="background:var(--red-soft)"><b style="color:var(--red)">I dati non vengono salvati.</b> Probabilmente stai usando una finestra privata di Safari. Apri il link in una finestra normale di Safari, poi Condividi → "Aggiungi alla schermata Home" e usa sempre l'icona.</div>` : '';
   $('#main').innerHTML = warn + timerBanner() + v.html;
-  $('#fab').hidden = !!S.jobId || !!S.quoteId || !!S.recap || S.tab === 'riepilogo';
+  $('#fab').hidden = !!S.jobId || !!S.quoteId || !!S.recap || !!S.bollaId || S.tab === 'riepilogo';
 }
 
 /* ================= Rubrica clienti =================
@@ -706,7 +713,7 @@ function jobForm(j, presetDate, fromQuote) {
       const n = addQuoteMaterials(j); if (n) { save(); toast(`Aggiunt${n === 1 ? 'o 1 materiale' : 'i ' + n + ' materiali'} dal preventivo (spese)`); }
       if (typeof offerCal === 'function') offerCal(j);
     },
-    remove: () => { db.materials = db.materials.filter(m => m.jobId !== j.id); db.todo = (db.todo || []).filter(t => t.jobId !== j.id); db.jobs = db.jobs.filter(x => x !== j); if (S.jobId === j.id) S.jobId = null; },
+    remove: () => { db.materials = db.materials.filter(m => m.jobId !== j.id); db.todo = (db.todo || []).filter(t => t.jobId !== j.id); (db.bolle || []).forEach(b => { if (b.jobId === j.id) b.jobId = ''; }); db.jobs = db.jobs.filter(x => x !== j); if (S.jobId === j.id) S.jobId = null; },
     delTitle: 'Eliminare questo lavoro?',
     delMsg: () => `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da ordinare collegati. Non si potrà più recuperare.`,
     init: f => {
@@ -823,11 +830,12 @@ function csvCell(v) { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' +
 function toTop() { const m = $('#main'); if (m) m.scrollTop = 0; }
 const shiftMonth = (y, m, d) => { const t = new Date(y, m + d, 1); return [t.getFullYear(), t.getMonth()]; };
 const A = {
-  tab: id => { S.jobShow = S.matShow = S.qShow = 0; S.tab = id; S.jobId = null; S.quoteId = null; S.recap = null; render(); toTop(); },
-  back: () => { if (S.quoteId) S.quoteId = null; else if (S.jobId) S.jobId = null; else S.recap = null; render(); },
-  openJob: id => { S.jobId = id; S.quoteId = null; render(); toTop(); },
+  tab: id => { S.jobShow = S.matShow = S.qShow = S.bShow = 0; S.tab = id; S.jobId = null; S.quoteId = null; S.recap = null; S.bollaId = null; render(); toTop(); },
+  back: () => { if (S.bollaId) S.bollaId = null; else if (S.quoteId) S.quoteId = null; else if (S.jobId) S.jobId = null; else S.recap = null; render(); },
+  openJob: id => { S.jobId = id; S.quoteId = null; S.bollaId = null; render(); toTop(); },
   fab: () => {
     if (S.tab === 'lavori' && S.lavMode === 'preventivi') quoteForm();
+    else if (S.tab === 'lavori' && S.lavMode === 'bolle') bollaForm();
     else if (S.tab === 'agenda' || S.tab === 'lavori') chooseCreate();
     else if (S.tab === 'soldi') moveForm();
     else if (S.tab === 'materiali') S.matMode === 'todo' ? todoForm() : matForm();
@@ -920,7 +928,7 @@ const A = {
     const j = getJob(id); if (!j) return;
     closeSwipe();
     if (!(await askConfirm('Eliminare questo lavoro?', `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da ordinare collegati. Non si potrà più recuperare.`))) return;
-    db.materials = db.materials.filter(m => m.jobId !== id); db.todo = (db.todo || []).filter(t => t.jobId !== id); db.jobs = db.jobs.filter(x => x !== j);
+    db.materials = db.materials.filter(m => m.jobId !== id); db.todo = (db.todo || []).filter(t => t.jobId !== id); (db.bolle || []).forEach(b => { if (b.jobId === id) b.jobId = ''; }); db.jobs = db.jobs.filter(x => x !== j);
     save(); render(); toast('Lavoro eliminato');
   },
   hideInstall: () => { db.settings.hideInstall = true; save(); render(); },
@@ -1023,6 +1031,7 @@ document.addEventListener('input', e => {
   // ricerca: aggiorna l'elenco quando smette di scrivere (non a ogni lettera)
   const later = fn => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { const l = $('#list'); if (l) l.innerHTML = fn(); }, 300); };
   if (e.target.id === 'q') { S.q = e.target.value; S.jobShow = 0; later(jobsList); }
+  if (e.target.id === 'bq') { S.bq = e.target.value; S.bShow = 0; later(bolleList); }
   if (e.target.id === 'qq') { S.qq = e.target.value; S.qShow = 0; later(quotesList); }
   if (e.target.id === 'mq') { S.mq = e.target.value; S.matShow = 0; later(() => S.matMode === 'todo' ? todoList() : matList()); }
   if ((e.target.id === 'tH' || e.target.id === 'tM') && S.jobId) {

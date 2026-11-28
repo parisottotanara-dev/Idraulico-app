@@ -464,6 +464,7 @@ function chooseCreate() {
   el.innerHTML = `<div class="ask"><h2>Cosa vuoi creare?</h2><p></p>
     <button class="btn solid full" data-k="job">${ICON.calendar} Nuovo lavoro / appuntamento</button>
     <button class="btn full" data-k="quote">${ICON.doc} Nuovo preventivo</button>
+    <button class="btn full" data-k="bolla">📄 Nuova bolla di lavoro</button>
     <button class="btn full" data-k="" style="background:var(--line);color:var(--text)">Annulla</button></div>`;
   document.body.appendChild(el);
   el.addEventListener('click', e => {
@@ -472,6 +473,7 @@ function chooseCreate() {
     el.remove();
     if (b && b.dataset.k === 'job') jobForm(null, S.tab === 'agenda' ? S.day : today());
     if (b && b.dataset.k === 'quote') quoteForm();
+    if (b && b.dataset.k === 'bolla') bollaForm();
   });
 }
 /** Quando un lavoro nasce da un preventivo, i materiali con il "tuo costo" diventano spese del lavoro
@@ -498,7 +500,7 @@ function addQuoteMaterials(j) {
 Object.assign(A, {
   lavMode: id => { S.lavMode = id; render(); },
   qFilter: id => { S.qf = id; render(); },
-  openQuote: id => { S.quoteId = id; render(); toTop(); },
+  openQuote: id => { S.quoteId = id; S.bollaId = null; render(); toTop(); },
   editQuote: id => quoteForm(getQuote(id)),
   bizForm: () => bizForm(),
   qStatus: v => { const [id, st] = v.split(':'); const q = getQuote(id); if (q) { q.status = st; save(); render(); } },

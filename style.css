@@ -259,3 +259,19 @@ main,.sheet-body,.ask{overflow-wrap:anywhere}
 .grid3 .stat .v{font-size:clamp(13px,4.2vw,16px)}
 .card:has(table){overflow-x:auto}
 @media (max-width:380px){table{font-size:12px} th,td{padding:6px 2px} .stat .v{font-size:18px} .grid3 .stat{padding:9px 8px}}
+/* Bolle di lavoro: firme */
+.sigs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.sigbox{background:var(--card);border-radius:var(--radius);padding:10px;display:flex;flex-direction:column;gap:8px}
+.sigbox img{width:100%;height:90px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--line)}
+.sig-empty{height:90px;display:grid;place-items:center;border:1.5px dashed var(--line);border-radius:8px;color:var(--muted);font-size:14px}
+.sigbox .btn{padding:8px;font-size:14px}
+.sig-wrap{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:12px;animation:fade .15s}
+.sig{width:100%;max-width:640px;background:var(--card);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.sig-h{font-size:18px;text-align:center}
+.sig-name{margin:0}
+.sig-area{position:relative;height:min(46vh,280px);background:#fff;border-radius:12px;border:1px solid var(--line);overflow:hidden}
+.sig-area canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.sig-line{position:absolute;left:8%;right:8%;bottom:22%;border-bottom:1.5px solid #bbb;pointer-events:none}
+.sig-hint{position:absolute;left:0;right:0;bottom:8%;text-align:center;color:#999;font-size:14px;pointer-events:none}
+.sig-b{display:flex;gap:8px}
+.sig-b .btn{flex:1}
