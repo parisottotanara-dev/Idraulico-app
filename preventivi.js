@@ -31,7 +31,7 @@ const quoteJob = q => db.jobs.find(j => j.quoteId === q.id);
 const ivaRate = q => (q.iva === 'forf' || q.iva === '0' || q.iva === 'occ') ? 0 : num(q.iva);
 const lineTotal = l => num(l.qty) * num(l.price);
 const lineCost = l => num(l.qty) * num(l.cost); // quanto lo paghi tu: NON va nel PDF
-const lineMarginTxt = l => num(l.cost) ? `Tuo costo ${eur(lineCost(l))} · utile ${eur(lineTotal(l) - lineCost(l))}` : (l.unit === 'h' ? 'Manodopera: tutto utile' : 'Scrivi il tuo costo per vedere l\'utile');
+const lineMarginTxt = l => num(l.cost) ? `Costo d'acquisto ${eur(lineCost(l))} · utile ${eur(lineTotal(l) - lineCost(l))}` : (l.unit === 'h' ? 'Manodopera: tutto utile' : 'Scrivi il costo d\'acquisto (solo per te, non va nel PDF) per vedere l\'utile');
 function quoteTotals(q) {
   const imp = sum((q.lines || []).map(lineTotal));
   const disc = Math.min(Math.max(0, num(q.discount)), imp);
@@ -103,7 +103,7 @@ function viewQuote(q) {
     ${q.description ? `<div class="card"><h3>Descrizione dei lavori</h3><div style="white-space:pre-wrap">${esc(q.description)}</div></div>` : ''}
     <div class="sec">Voci</div>
     <div class="list">${lines.map(l => `<div class="item"><div class="main"><div class="t" style="white-space:normal">${esc(l.desc || '—')}</div>
-      <div class="s">${numIn(num(l.qty)) || 0} ${esc(l.unit || '')} × ${eur(l.price)}${num(l.cost) ? ` · <span class="mine-t">tuo costo ${eur(lineCost(l))}</span>` : ''}</div></div><div class="r num">${eur(lineTotal(l))}</div></div>`).join('') || '<div class="empty">Nessuna voce. Aggiungile in "Modifica".</div>'}</div>
+      <div class="s">${numIn(num(l.qty)) || 0} ${esc(l.unit || '')} × ${eur(l.price)}${num(l.cost) ? ` · <span class="mine-t">costo d'acquisto ${eur(lineCost(l))}</span>` : ''}</div></div><div class="r num">${eur(lineTotal(l))}</div></div>`).join('') || '<div class="empty">Nessuna voce. Aggiungile in "Modifica".</div>'}</div>
     <div class="card">
       <div class="kv"><span>Imponibile</span><span>${eur(t.imp)}</span></div>
       ${t.disc ? `<div class="kv"><span>Sconto</span><span class="out">−${eur(t.disc)}</span></div>` : ''}
@@ -114,9 +114,9 @@ function viewQuote(q) {
     </div>
     <div class="card mine-card"><h3>Solo per te · non compare nel PDF</h3>
       <div class="kv"><span>Incasso senza IVA</span><span>${eur(t.base)}</span></div>
-      <div class="kv"><span>Tuo costo materiali</span><span class="out">−${eur(t.cost)}</span></div>
+      <div class="kv"><span>Costo d'acquisto materiali</span><span class="out">−${eur(t.cost)}</span></div>
       <div class="kv" style="font-size:18px"><span><b>Utile</b></span><span class="${t.profit >= 0 ? 'in' : 'out'}"><b>${eur(t.profit)}</b>${t.base > 0 ? ` <small class="muted">(${Math.round(t.pct)}%)</small>` : ''}</span></div>
-      ${lines.some(l => l.unit !== 'h' && !num(l.cost)) ? '<div class="muted small" style="margin-top:6px">Alcune voci non hanno il tuo costo: l\'utile reale sarà più basso.</div>' : ''}
+      ${lines.some(l => l.unit !== 'h' && !num(l.cost)) ? '<div class="muted small" style="margin-top:6px">Alcune voci non hanno il costo d\'acquisto: l\'utile reale sarà più basso.</div>' : ''}
     </div>
     <div class="card"><h3>Condizioni</h3>
       ${q.validity ? `<div class="kv"><span>Validità offerta</span><span>${esc(q.validity)} giorni</span></div>` : ''}
@@ -124,7 +124,7 @@ function viewQuote(q) {
       ${q.payment ? `<div class="kv"><span>Pagamento</span><span>${esc(q.payment)}</span></div>` : ''}
       ${q.notes ? `<div style="white-space:pre-wrap;margin-top:8px" class="small">${esc(q.notes)}</div>` : ''}
     </div>
-    ${!biz().name ? `<div class="hint"><b>Manca la tua intestazione.</b> Inserisci nome, P.IVA e contatti: compariranno in alto nel PDF. <button class="link" style="font-size:15px" data-a="bizForm">Inserisci i miei dati</button></div>` : ''}
+    ${!biz().name ? `<div class="hint"><b>Manca la tua intestazione.</b> Inserisci nome, P.IVA e contatti: compariranno in alto nel PDF. <button class="link" style="font-size:15px" data-a="bizForm">Compila l'intestazione</button></div>` : ''}
     <button class="btn danger full" data-a="delQuote" data-id="${q.id}">Elimina preventivo</button>`
   };
 }
@@ -133,14 +133,14 @@ function viewQuote(q) {
 function lineRow(l, i) {
   return `<div class="qline" data-i="${i}">
     <div class="qline-h"><b>Voce ${i + 1}</b><span class="qline-t" data-lt>${eur(lineTotal(l))}</span><button type="button" class="link small qdel" data-rm="${i}" aria-label="Togli voce">Togli</button></div>
-    <input name="ld_${i}" list="dlQ" placeholder="Descrizione (es. Miscelatore lavabo Grohe)" value="${esc(l.desc)}" style="margin-top:0">
+    <input name="ld_${i}" list="dlQ" placeholder="Descrizione (es. miscelatore lavabo Grohe)" value="${esc(l.desc)}" style="margin-top:0">
     <div class="row" style="margin-top:8px">
       <label style="margin:0">Q.tà<input name="lq_${i}" inputmode="decimal" value="${numIn(l.qty) || ''}" placeholder="1"></label>
       <label style="margin:0">Unità<select name="lu_${i}">${UNITS_Q.map(u => opt(u, l.unit || 'pz')).join('')}</select></label>
     </div>
     <div class="row" style="margin-top:8px">
-      <label style="margin:0" class="mine">Tuo costo € <small>(solo per te)</small><input name="lc_${i}" inputmode="decimal" value="${numIn(l.cost)}" placeholder="0,00"></label>
-      <label style="margin:0">Prezzo al cliente €<input name="lp_${i}" inputmode="decimal" value="${numIn(l.price)}" placeholder="0,00"></label>
+      <label style="margin:0" class="mine">Costo d'acquisto €<input name="lc_${i}" inputmode="decimal" value="${numIn(l.cost)}" placeholder="0,00"></label>
+      <label style="margin:0">Prezzo di vendita €<input name="lp_${i}" inputmode="decimal" value="${numIn(l.price)}" placeholder="0,00"></label>
     </div>
     <div class="qline-m" data-lm>${lineMarginTxt(l)}</div></div>`;
 }
@@ -176,7 +176,7 @@ function quoteForm(q) {
       <label class="check"><input type="checkbox" name="ritenuta" ${q.ritenuta ? 'checked' : ''}> Il cliente è un'azienda o un professionista: ritenuta d'acconto 20%</label>
       <p class="muted small" style="margin:6px 0 12px">Con un cliente privato non c'è ritenuta. La prestazione occasionale va bene solo per lavori saltuari (non abituali): verifica con il commercialista.</p></div>
     <div class="totbox"><span>Totale preventivo</span><span id="qTot">${eur(quoteTotals(q).tot)}</span></div>
-    <div class="totbox mine-box"><span>Il tuo utile <small>(solo per te)</small></span><span id="qProfit">${eur(quoteTotals(q).profit)}</span></div>
+    <div class="totbox mine-box"><span>Utile stimato <small>(solo per te)</small></span><span id="qProfit">${eur(quoteTotals(q).profit)}</span></div>
 
     <div class="row"><label>Validità (giorni)<input name="validity" inputmode="numeric" value="${esc(q.validity)}"></label>
       <label>Tempi di esecuzione<input name="timing" placeholder="Es. 2 giorni" value="${esc(q.timing)}"></label></div>
@@ -271,7 +271,7 @@ function bizForm() {
     <label>IVA<select name="iva">${IVA_OPTS.map(([v, l]) => opt(v, B.iva, l)).join('')}</select></label>
     <label>Pagamento<input name="payment" value="${esc(B.payment)}"></label>
     <label>Note<textarea name="notes">${esc(B.notes)}</textarea></label>`;
-  return openSheet('I tuoi dati', body, {
+  return openSheet('Intestazione documenti', body, {
     isNew: false, noDelete: true,
     apply: d => Object.assign(biz(), {
       name: d.name.trim(), address: d.address.trim(), piva: d.piva.trim(), cf: d.cf.trim().toUpperCase(), phone: d.phone.trim(), email: d.email.trim(),
@@ -475,7 +475,7 @@ function chooseCreate() {
   });
 }
 /** Quando un lavoro nasce da un preventivo, i materiali con il "tuo costo" diventano spese del lavoro
-    (così compaiono in Materiali, Soldi e Riepilogo e l'utile è quello vero). Lo fa una sola volta per lavoro. */
+    (così compaiono in Materiali, Contabilità e Riepilogo e l'utile è quello vero). Lo fa una sola volta per lavoro. */
 function addQuoteMaterials(j) {
   const q = j && j.quoteId && getQuote(j.quoteId);
   if (!q || db.materials.some(m => m.jobId === j.id && m.fromQuote === q.id)) return 0;

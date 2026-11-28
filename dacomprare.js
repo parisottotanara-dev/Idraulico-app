@@ -1,7 +1,7 @@
 'use strict';
 /* =====================================================================
-   DA COMPRARE: note dei materiali che serviranno per lavori futuri
-   - si scrivono in Materiali → Da comprare (o dalla scheda del lavoro)
+   DA ORDINARE: note dei materiali che serviranno per lavori futuri
+   - si scrivono in Materiali → Da ordinare (o dalla scheda del lavoro)
    - si spuntano quando sono stati presi
    - una volta presi si può registrare la spesa con un tocco (diventa un materiale del lavoro)
    ===================================================================== */
@@ -14,7 +14,7 @@ function todoItem(t, showJob = true) {
   return `<div class="swipe"><button class="sw-act sw-right" data-a="delTodo" data-id="${t.id}" tabindex="-1">${ICON.trash}<span>Elimina</span></button>
     <button class="sw-act sw-right sw-dup" data-a="dupTodo" data-id="${t.id}" tabindex="-1">${ICON.copy}<span>Duplica</span></button>
     <div class="item todo sw-front ${t.done ? 'done' : ''}${S.flash === t.id ? ' flash' : ''}">
-    <button class="tick" data-a="todoTick" data-id="${t.id}" aria-label="${t.done ? 'Segna come da prendere' : 'Segna come preso'}">${t.done ? ICON.check : ''}</button>
+    <button class="tick" data-a="todoTick" data-id="${t.id}" aria-label="${t.done ? 'Segna come da ordinare' : 'Segna come acquistato'}">${t.done ? ICON.check : ''}</button>
     <button class="main" data-a="todoEdit" data-id="${t.id}" style="text-align:left">
       <div class="t">${esc(t.text)}</div>
       ${det || (showJob && j) ? `<div class="s">${det}${det && showJob && j ? ' · ' : ''}${showJob && j ? '🔧 ' + esc(j.title || 'Lavoro') + ' · ' + esc(fmtDate(j.date, { day: 'numeric', month: 'short' })) : ''}</div>` : ''}
@@ -37,20 +37,20 @@ function todoList() {
   open.forEach(t => { const k = getJob(t.jobId) ? t.jobId : ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
   const keys = [...groups.keys()].sort((a, b) => !a ? 1 : !b ? -1 : byDateTime(getJob(a), getJob(b)));
   let html = quickAdd('');
-  if (!open.length) html += `<div class="list"><div class="empty">${db.todo.length ? 'Niente da comprare. 👍' : 'Segna qui il materiale da prendere per i prossimi lavori.<br>Puoi collegarlo a un lavoro.'}</div></div>`;
+  if (!open.length) html += `<div class="list"><div class="empty">${db.todo.length ? 'Niente da ordinare. 👍' : 'Segna qui il materiale da ordinare per i prossimi lavori.<br>Puoi collegarlo a un lavoro.'}</div></div>`;
   keys.forEach(k => {
     const j = k && getJob(k);
     html += `<div class="sec">${j ? `🔧 <button class="link" data-a="openJob" data-id="${j.id}" style="font-size:inherit;font-weight:inherit;letter-spacing:inherit;text-transform:inherit">${esc(j.title || 'Lavoro')}${j.client ? ' · ' + esc(j.client) : ''}</button> · ${esc(fmtDate(j.date, { day: 'numeric', month: 'short' }))}` : 'Senza lavoro'}</div>
       <div class="list">${groups.get(k).map(t => todoItem(t, false)).join('')}</div>`;
   });
-  if (done.length) html += `<div class="sec">Già presi</div><div class="list">${done.slice(0, 30).map(t => todoItem(t)).join('')}</div>
-    <button class="btn full" data-a="todoClear" style="background:var(--line);color:var(--text)">Togli dall'elenco quelli già presi</button>`;
+  if (done.length) html += `<div class="sec">Acquistati</div><div class="list">${done.slice(0, 30).map(t => todoItem(t)).join('')}</div>
+    <button class="btn full" data-a="todoClear" style="background:var(--line);color:var(--text)">Togli dall'elenco quelli acquistati</button>`;
   return html;
 }
 /** Sezione nella scheda del lavoro */
 function jobTodoSection(j) {
   const list = db.todo.filter(t => t.jobId === j.id).sort((a, b) => (a.done - b.done) || (a.created - b.created));
-  return `<div class="sec">Da comprare per questo lavoro${list.filter(t => !t.done).length ? ' (' + list.filter(t => !t.done).length + ')' : ''}</div>
+  return `<div class="sec">Da ordinare per questo lavoro${list.filter(t => !t.done).length ? ' (' + list.filter(t => !t.done).length + ')' : ''}</div>
     ${quickAdd(j.id)}
     ${list.length ? `<div class="list">${list.map(t => todoItem(t, false)).join('')}</div>` : ''}`;
 }
@@ -66,9 +66,9 @@ function todoForm(t, jobId) {
       <label>Unità<select name="unit">${['pz', 'm', 'kg', 'l', 'conf', 'rotolo', 'set'].map(u => opt(u, t.unit || 'pz')).join('')}</select></label></div>
     <label>Marca (facoltativa)<input name="brand" list="dlB" value="${esc(t.brand)}"></label>${datalist('dlB', db.materials.map(x => x.brand))}
     <label>Per il lavoro<select name="jobId">${opt('', t.jobId || '', '— Nessuno —')}${jobs.map(x => opt(x.id, t.jobId, `${fmtDate(x.date, { day: 'numeric', month: 'short' })} · ${x.title || 'Lavoro'}${x.client ? ' · ' + x.client : ''}`)).join('')}</select></label>
-    <label>Note<textarea name="notes" placeholder="Misure, codice, dove comprarlo…">${esc(t.notes)}</textarea></label>
-    <label class="check"><input type="checkbox" name="done" ${t.done ? 'checked' : ''}> Già preso</label>`;
-  return openSheet(isNew ? 'Da comprare' : 'Modifica nota', body, {
+    <label>Note<textarea name="notes" placeholder="Misure, codice, dove ordinarlo…">${esc(t.notes)}</textarea></label>
+    <label class="check"><input type="checkbox" name="done" ${t.done ? 'checked' : ''}> Acquistato</label>`;
+  return openSheet(isNew ? 'Da ordinare' : 'Modifica nota', body, {
     isNew,
     apply: d => Object.assign(t, { text: d.text.trim(), qty: num(d.qty) || '', unit: d.unit, brand: d.brand.trim(), jobId: d.jobId, notes: d.notes.trim(), done: !!d.done, doneAt: d.done ? (t.doneAt || Date.now()) : 0 }),
     empty: () => !(t.text || t.notes || t.brand),
@@ -90,7 +90,7 @@ Object.assign(A, {
   todoTick: id => {
     const t = getTodo(id); if (!t) return;
     t.done = !t.done; t.doneAt = t.done ? Date.now() : 0; save(); render();
-    if (t.done && !t.matId) toast('Preso! Tocca "Registra spesa" per segnare quanto l\'hai pagato');
+    if (t.done && !t.matId) toast('Acquistato! Tocca "Registra spesa" per segnare quanto l\'hai pagato');
   },
   todoEdit: id => todoForm(getTodo(id)),
   dupTodo: id => {
@@ -105,7 +105,7 @@ Object.assign(A, {
   delTodo: async id => {
     const t = getTodo(id); if (!t) return;
     closeSwipe();
-    if (!(await askConfirm('Eliminare questa nota?', `"${t.text || 'Nota'}" verrà tolta dall'elenco Da comprare.`))) return;
+    if (!(await askConfirm('Eliminare questa nota?', `"${t.text || 'Nota'}" verrà tolta dall'elenco Da ordinare.`))) return;
     db.todo = db.todo.filter(x => x !== t); save(); render(); toast('Nota eliminata');
   },
   todoBuy: id => {
@@ -124,7 +124,7 @@ Object.assign(A, {
     f.unitCost.focus();
   },
   todoClear: async () => {
-    if (!(await askConfirm('Togliere quelli già presi?', 'Le note dei materiali già presi verranno tolte dall\'elenco. Le spese registrate restano.', 'Togli', 'Annulla'))) return;
+    if (!(await askConfirm('Togliere quelli acquistati?', 'Le note dei materiali acquistati verranno tolte dall\'elenco. Le spese registrate restano.', 'Togli', 'Annulla'))) return;
     db.todo = db.todo.filter(t => !t.done); save(); render();
   }
 });

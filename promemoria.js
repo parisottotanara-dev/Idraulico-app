@@ -48,7 +48,7 @@ function remField(j) {
     <div class="chips" id="remChips">${remChips(j)}</div>
     <label style="margin:10px 0 0"><select id="remMore">${remMoreOptions()}</select></label>
     <div class="row" id="remCustom" hidden style="align-items:flex-end;margin-top:8px">
-      <label style="margin:0">Quanto prima<input id="remN" inputmode="numeric" placeholder="es. 3"></label>
+      <label style="margin:0">Quanto prima<input id="remN" inputmode="numeric" placeholder="Es. 3"></label>
       <label style="margin:0"><select id="remU"><option value="1440">giorni</option><option value="60">ore</option><option value="1">minuti</option><option value="10080">settimane</option></select></label>
       <button type="button" class="btn" id="remAdd" style="flex:0 0 auto;min-height:46px">Aggiungi</button></div>
     <p class="muted small" style="margin:8px 0 12px">Quando tocchi "Fine" l'app ti propone di metterlo nel <b>Calendario dell'iPhone</b>, che ti avviserà anche ad app chiusa.</p>`;
@@ -110,17 +110,17 @@ function recapVevents() {
   if (n.weekRecap) {
     const [h, mi] = n.weekTime.split(':').map(Number), s = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((n.weekDay - now.getDay() + 7) % 7), h, mi);
     const code = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][n.weekDay];
-    L.push('BEGIN:VEVENT', 'UID:recap-settimana@agenda-idraulico', 'DTSTAMP:' + icsUTC(), 'SUMMARY:Recap della prossima settimana',
+    L.push('BEGIN:VEVENT', 'UID:recap-settimana@agenda-idraulico', 'DTSTAMP:' + icsUTC(), 'SUMMARY:Pianificazione settimanale',
       'DTSTART:' + icsDT(s), 'DTEND:' + icsDT(new Date(s.getTime() + 15 * 60000)), 'RRULE:FREQ=WEEKLY;BYDAY=' + code,
-      'DESCRIPTION:' + icsEsc('Apri Agenda Idraulico → Riepilogo → Recap per vedere gli impegni della prossima settimana.'),
-      ...icsAlarm('PT0M', 'Recap: guarda gli impegni della prossima settimana'), 'END:VEVENT');
+      'DESCRIPTION:' + icsEsc('Apri Agenda Idraulico → Riepilogo → Pianificazione per vedere gli impegni della prossima settimana.'),
+      ...icsAlarm('PT0M', 'Pianificazione settimanale: guarda gli impegni della prossima settimana'), 'END:VEVENT');
   }
   if (n.monthRecap) {
     const [h, mi] = n.monthTime.split(':').map(Number), s = new Date(now.getFullYear(), now.getMonth() + 1, 0, h, mi);
-    L.push('BEGIN:VEVENT', 'UID:recap-mese@agenda-idraulico', 'DTSTAMP:' + icsUTC(), 'SUMMARY:Recap del prossimo mese',
+    L.push('BEGIN:VEVENT', 'UID:recap-mese@agenda-idraulico', 'DTSTAMP:' + icsUTC(), 'SUMMARY:Pianificazione mensile',
       'DTSTART:' + icsDT(s), 'DTEND:' + icsDT(new Date(s.getTime() + 15 * 60000)), 'RRULE:FREQ=MONTHLY;BYMONTHDAY=-1',
-      'DESCRIPTION:' + icsEsc('Apri Agenda Idraulico → Riepilogo → Recap per vedere gli impegni del prossimo mese.'),
-      ...icsAlarm('PT0M', 'Recap: guarda gli impegni del prossimo mese'), 'END:VEVENT');
+      'DESCRIPTION:' + icsEsc('Apri Agenda Idraulico → Riepilogo → Pianificazione per vedere gli impegni del prossimo mese.'),
+      ...icsAlarm('PT0M', 'Pianificazione mensile: guarda gli impegni del prossimo mese'), 'END:VEVENT');
   }
   return L;
 }
@@ -237,7 +237,7 @@ function remindersBanner() {
   };
   return `<div class="remind">
     <div class="remind-h">🔔 Promemoria</div>
-    ${rc.map(x => `<div class="remind-it"><button class="link" data-a="openRecap" data-id="${x.kind}:${x.key}">${x.kind === 'week' ? 'Recap della prossima settimana' : 'Recap del prossimo mese'} →</button><button class="remind-x" data-a="seenRem" data-id="${x.key}" aria-label="Chiudi">✕</button></div>`).join('')}
+    ${rc.map(x => `<div class="remind-it"><button class="link" data-a="openRecap" data-id="${x.kind}:${x.key}">${x.kind === 'week' ? 'Pianificazione settimanale' : 'Pianificazione mensile'} →</button><button class="remind-x" data-a="seenRem" data-id="${x.key}" aria-label="Chiudi">✕</button></div>`).join('')}
     ${(S.remAll ? r : r.slice(0, 3)).map(x => `<div class="remind-it"><button class="link" data-a="openJob" data-id="${x.j.id}"><b>${esc(x.j.title || 'Lavoro')}</b>${x.j.client ? ' · ' + esc(x.j.client) : ''} — ${when(x)}${x.j.time ? ' (ore ' + esc(x.j.time) + ')' : ''}</button><button class="remind-x" data-a="seenRem" data-id="${esc(x.key)}" aria-label="Chiudi">✕</button></div>`).join('')}
     ${r.length > 3 ? `<div class="remind-it"><button class="link" data-a="remAll">${S.remAll ? 'Mostra meno' : `e altri ${r.length - 3} promemoria…`}</button><button class="link small" data-a="seenAllRem" style="flex:none;color:var(--muted)">Chiudi tutti</button></div>` : ''}
   </div>${cb}`;
@@ -249,7 +249,7 @@ async function pushDueNotifications() {
   const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration().catch(() => null);
   const show = (t, b, tag) => { try { reg ? reg.showNotification(t, { body: b, tag, icon: 'icon-192.png' }) : new Notification(t, { body: b, tag }); } catch (e) {} };
   dueReminders().forEach(x => { if (!n.shown[x.key]) { show(x.j.title || 'Lavoro', `${x.j.client ? x.j.client + ' · ' : ''}${fmtDate(x.j.date)}${x.j.time ? ' ore ' + x.j.time : ''}`, x.key); n.shown[x.key] = 1; changed = true; } });
-  dueRecaps().forEach(x => { if (!n.shown[x.key]) { show(x.kind === 'week' ? 'Recap della settimana' : 'Recap del mese', 'Apri l\'app per vedere i prossimi impegni', x.key); n.shown[x.key] = 1; changed = true; } });
+  dueRecaps().forEach(x => { if (!n.shown[x.key]) { show(x.kind === 'week' ? 'Pianificazione settimanale' : 'Pianificazione mensile', 'Apri l\'app per vedere i prossimi impegni', x.key); n.shown[x.key] = 1; changed = true; } });
   if (changed) save();
 }
 setInterval(() => { pushDueNotifications(); if (!document.hidden && !document.querySelector('.sheet-wrap,.ask-wrap') && (dueReminders().length || dueRecaps().length) && !document.querySelector('.remind') && !S.jobId && !S.quoteId && S.tab === 'agenda') render(); }, 60000);
@@ -274,7 +274,7 @@ function viewRecap(kind) {
   const r = recapData(kind);
   const days = {}; r.jobs.forEach(j => (days[j.date] = days[j.date] || []).push(j));
   return {
-    title: 'Recap',
+    title: 'Pianificazione',
     html: `<div class="seg"><button class="${kind === 'week' ? 'on' : ''}" data-a="openRecap" data-id="week">Prossima settimana</button><button class="${kind === 'month' ? 'on' : ''}" data-a="openRecap" data-id="month">Prossimo mese</button></div>
     <div class="mnav"><strong>${esc(r.label)}</strong></div>
     <div class="grid2">
@@ -285,12 +285,12 @@ function viewRecap(kind) {
     </div>
     ${Object.keys(days).map(d => `<div class="sec">${esc(fmtDateLong(d))}</div><div class="list">${days[d].map(j => jobItem(j, false)).join('')}</div>`).join('') || '<div class="list"><div class="empty">Nessun impegno in questo periodo.</div></div>'}
     ${r.quotes.length ? `<div class="sec">Preventivi inviati in attesa di risposta</div><div class="list">${r.quotes.map(quoteItem).join('')}</div>` : ''}
-    <button class="btn full" data-a="shareRecap" data-id="${kind}">${ICON.share} Condividi il recap (testo)</button>`
+    <button class="btn full" data-a="shareRecap" data-id="${kind}">${ICON.share} Condividi la pianificazione (testo)</button>`
   };
 }
 function recapText(kind) {
   const r = recapData(kind);
-  return [`Recap ${kind === 'week' ? 'settimana' : 'mese'}: ${r.label}`, `Impegni: ${r.jobs.length} · incasso previsto ${eur(r.expected)}`, '',
+  return [`Pianificazione ${kind === 'week' ? 'settimanale' : 'mensile'}: ${r.label}`, `Impegni: ${r.jobs.length} · incasso previsto ${eur(r.expected)}`, '',
     ...r.jobs.map(j => `• ${fmtDate(j.date)}${j.time ? ' ' + j.time : ''} – ${j.title || 'Lavoro'}${j.client ? ' (' + j.client + ')' : ''}${j.address ? ' – ' + j.address : ''}`),
     r.unpaid.length ? `\nDa incassare: ${eur(r.unpaidTot)}` : ''].join('\n').replace(/\u00a0/g, ' ');
 }
@@ -337,7 +337,7 @@ function viewCompare() {
       <div class="muted small">Tocca una colonna per vedere il mese. Media dei mesi con attività: <b>${statFmt(k, avg)}</b></div>
     </div>
     <div class="card"><h3>${MONTHS[cur.m]} ${cur.y} a confronto</h3>
-      <table><tr><th></th><th>${MSHORT[cur.m]} ${cur.y}</th><th>vs mese prima</th><th>vs ${MSHORT[cur.m]} ${cur.y - 1}</th></tr>
+      <table><tr><th></th><th>${MSHORT[cur.m]} ${cur.y}</th><th>Rispetto al mese prima</th><th>Rispetto a ${MSHORT[cur.m]} ${cur.y - 1}</th></tr>
       ${STAT_M.map(([kk, l]) => `<tr><td>${l}</td><td>${statFmt(kk, cur.s[kk])}</td><td>${prev ? pctChange(cur.s[kk], prev.s[kk]) : '—'}</td><td>${pctChange(cur.s[kk], ly[kk])}</td></tr>`).join('')}
       </table>
       ${best ? `<div class="muted small" style="margin-top:8px">Mese migliore per utile: <b>${MONTHS[best.m]} ${best.y}</b> (${eur(best.s.net)})</div>` : ''}
@@ -355,17 +355,17 @@ function notifForm() {
     <div class="sec" style="margin:0 0 8px">Promemoria proposti per ogni nuovo lavoro</div>
     <div class="chips">${REM_OPTS.map(([m, l]) => `<label class="chipbox"><input type="checkbox" name="def_${m}" ${n.defaults.includes(m) ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>
     <p class="muted small">Si possono cambiare lavoro per lavoro.</p>
-    <div class="sec" style="margin:18px 0 8px">Recap</div>
-    <label class="check"><input type="checkbox" name="weekRecap" ${n.weekRecap ? 'checked' : ''}> Recap della prossima settimana</label><div style="height:8px"></div>
+    <div class="sec" style="margin:18px 0 8px">Pianificazione</div>
+    <label class="check"><input type="checkbox" name="weekRecap" ${n.weekRecap ? 'checked' : ''}> Pianificazione settimanale</label><div style="height:8px"></div>
     <div class="row"><label>Giorno<select name="weekDay">${WEEKDAYS.map((d, i) => `<option value="${i}" ${i === n.weekDay ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
       <label>Ora<input type="time" name="weekTime" value="${esc(n.weekTime)}"></label></div>
-    <label class="check"><input type="checkbox" name="monthRecap" ${n.monthRecap ? 'checked' : ''}> Recap del prossimo mese (l'ultimo giorno del mese)</label><div style="height:8px"></div>
+    <label class="check"><input type="checkbox" name="monthRecap" ${n.monthRecap ? 'checked' : ''}> Pianificazione mensile (l'ultimo giorno del mese)</label><div style="height:8px"></div>
     <label>Ora<input type="time" name="monthTime" value="${esc(n.monthTime)}"></label>
     <div class="sec" style="margin:18px 0 8px">Avvisi anche ad app chiusa</div>
     <p class="small" style="margin-top:0">Gli avvisi li manda il <b>Calendario dell'iPhone</b>: arrivano anche ad app chiusa, ma solo per gli impegni aggiunti al Calendario. Quando crei o cambi un lavoro l'app te lo propone subito.</p>
     <button type="button" class="btn solid full" id="calAll">${ICON.calendar} Aggiungi i prossimi impegni al Calendario</button>
-    <button type="button" class="btn full" id="calRecap">${ICON.calendar} Aggiungi gli avvisi dei recap al Calendario</button>`;
-  return openSheet('Promemoria e recap', body, {
+    <button type="button" class="btn full" id="calRecap">${ICON.calendar} Aggiungi gli avvisi della pianificazione al Calendario</button>`;
+  return openSheet('Promemoria e pianificazione', body, {
     isNew: false, noDelete: true, empty: () => false, add: () => {}, remove: () => {},
     apply: d => Object.assign(n, {
       defaults: Object.keys(d).filter(k => /^def_\d+$/.test(k) && d[k]).map(k => +k.slice(4)).sort((a, b) => a - b),
@@ -378,7 +378,7 @@ function notifForm() {
         addJobsToCal(list);
       };
       f.querySelector('#calRecap').onclick = () => {
-        const ev = recapVevents(); if (!ev.length) { toast('Attiva almeno un recap'); return; }
+        const ev = recapVevents(); if (!ev.length) { toast('Attiva almeno una pianificazione'); return; }
         openIcs(icsWrap(ev), 'recap-idraulico', () => { notifS().recapCal = 1; });
       };
     }

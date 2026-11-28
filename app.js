@@ -1,7 +1,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '29';
+const APP_VERSION = '30';
 const KEY = 'idraulico.data.v1';
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -198,7 +198,7 @@ function jobItem(j, showDate = true) {
     <button class="item sw-front" data-a="openJob" data-id="${j.id}">
     <div class="time">${showDate ? `<div class="small">${esc(fmtDate(j.date, { day: 'numeric', month: 'short' }))}</div>` : ''}${esc(j.time || (showDate ? '' : '—'))}</div>
     <div class="main"><div class="t">${j.important ? '<span class="star">★</span> ' : ''}${esc(j.title || 'Lavoro')}</div>
-      <div class="s">${j.client ? esc(j.client) + ' · ' : ''}${j.bolla ? 'Bolla ' + esc(j.bolla) + ' · ' : ''}<span class="chip ${col}">${lab}</span>${j.timerStart ? ' <span class="chip amber">⏱ in corso</span>' : ''}</div></div>
+      <div class="s">${j.client ? esc(j.client) + ' · ' : ''}${j.bolla ? 'Bolla ' + esc(j.bolla) + ' · ' : ''}<span class="chip ${col}">${lab}</span>${j.timerStart ? ' <span class="chip amber">⏱ In corso</span>' : ''}</div></div>
     ${money}</button></div>`;
 }
 function flowItem(f) {
@@ -306,7 +306,7 @@ const PAGE = 60;
 const moreBtn = (total, shown, act) => total > shown ? `<button class="btn full" data-a="${act}" style="margin-bottom:14px">Mostra altri (${Math.min(PAGE * 2, total - shown)} di ${total - shown})</button>` : '';
 function viewLavori() {
   const unpaid = db.jobs.filter(isUnpaid);
-  const f = [['tutti', 'Tutti'], ['programmati', 'Da fare'], ['completati', 'Fatti'], ['incassare', `Da incassare${unpaid.length ? ' (' + unpaid.length + ')' : ''}`], ['importanti', '★ Importanti']];
+  const f = [['tutti', 'Tutti'], ['programmati', 'Programmati'], ['completati', 'Completati'], ['incassare', `Da incassare${unpaid.length ? ' (' + unpaid.length + ')' : ''}`], ['importanti', '★ Importanti']];
   const sw = `<div class="seg big-seg"><button class="${S.lavMode !== 'preventivi' ? 'on' : ''}" data-a="lavMode" data-id="lavori">${ICON.calendar} Lavori</button>
     <button class="${S.lavMode === 'preventivi' ? 'on' : ''}" data-a="lavMode" data-id="preventivi">${ICON.doc} Preventivi${db.quotes.length ? ' (' + db.quotes.length + ')' : ''}</button></div>`;
   if (S.lavMode === 'preventivi') return { title: 'Lavori', html: sw + viewQuotes() };
@@ -381,7 +381,7 @@ function viewSoldi() {
   const inn = sum(f.filter(x => x.type === 'in').map(x => x.amount)), out = sum(f.filter(x => x.type === 'out').map(x => x.amount));
   const unpaid = db.jobs.filter(isUnpaid).sort(byDateTime);
   return {
-    title: 'Soldi',
+    title: 'Contabilità',
     html: `${monthNav(`${MONTHS[S.mm]} ${S.my}`, 'mPrev', 'mNext', 'mToday')}
     <div class="grid3">
       <div class="stat"><div class="l">Entrate</div><div class="v in">${eur(inn)}</div></div>
@@ -392,7 +392,7 @@ function viewSoldi() {
       ${unpaid.length > 10 ? `<button class="btn full" data-a="allUnpaid" style="margin-bottom:14px">Vedi tutti i ${unpaid.length} da incassare</button>` : ''}` : ''}
     <div class="sec">Movimenti del mese</div>
     <div class="list">${f.map(flowItem).join('') || '<div class="empty">Nessun movimento in questo mese.<br>Tocca + per aggiungere un\'entrata o una spesa.</div>'}</div>
-    <p class="muted small" style="margin:0 4px">Gli incassi dei lavori pagati e i materiali comprati compaiono qui da soli. Con + aggiungi le altre spese (gasolio, attrezzi, furgone…) o entrate.</p>`
+    <p class="muted small" style="margin:0 4px">Gli incassi dei lavori pagati e i materiali comprati compaiono qui da soli. Con + aggiungi i costi generali (gasolio, attrezzi, furgone…) o altre entrate.</p>`
   };
 }
 
@@ -439,7 +439,7 @@ function viewMateriali() {
     html: `<input id="mq" class="search" type="search" placeholder="Cerca articolo, marca, fornitore…" value="${esc(S.mq)}">
     <div class="seg"><button class="${S.matMode === 'list' ? 'on' : ''}" data-a="matMode" data-id="list">Cronologia</button>
       <button class="${S.matMode === 'group' ? 'on' : ''}" data-a="matMode" data-id="group">Per articolo</button>
-      <button class="${S.matMode === 'todo' ? 'on' : ''}" data-a="matMode" data-id="todo">📝 Da comprare${db.todo.filter(t => !t.done).length ? ' (' + db.todo.filter(t => !t.done).length + ')' : ''}</button></div>
+      <button class="${S.matMode === 'todo' ? 'on' : ''}" data-a="matMode" data-id="todo">📝 Da ordinare${db.todo.filter(t => !t.done).length ? ' (' + db.todo.filter(t => !t.done).length + ')' : ''}</button></div>
     <div id="list">${S.matMode === 'todo' ? todoList() : matList()}</div>`
   };
 }
@@ -479,14 +479,14 @@ function viewRiepilogo() {
       <div class="stat wide"><div class="l">Utile (entrate − uscite)</div><div class="v ${s.net >= 0 ? 'in' : 'out'}" style="font-size:30px">${eur(s.net)}</div></div>
       <div class="stat"><div class="l">Entrate</div><div class="v in">${eur(s.inTot)}</div></div>
       <div class="stat"><div class="l">Uscite</div><div class="v out">${eur(s.outTot)}</div></div>
-      <div class="stat"><div class="l">Ore lavorate</div><div class="v">${fmtMin(s.minutes)}</div></div>
+      <div class="stat"><div class="l">Ore di lavoro</div><div class="v">${fmtMin(s.minutes)}</div></div>
       <div class="stat"><div class="l">Da incassare</div><div class="v" style="color:var(--amber)">${eur(s.unpaid)}</div></div>
     </div>
     <div class="card"><h3>Dettaglio</h3>
       <div class="kv"><span>Incassi da lavori</span><span class="in">${eur(s.paidIn)}</span></div>
       <div class="kv"><span>Altre entrate</span><span class="in">${eur(s.otherIn)}</span></div>
-      <div class="kv"><span>Spese materiali</span><span class="out">${eur(s.matOut)}</span></div>
-      <div class="kv"><span>Altre spese</span><span class="out">${eur(s.otherOut)}</span></div>
+      <div class="kv"><span>Costi materiali</span><span class="out">${eur(s.matOut)}</span></div>
+      <div class="kv"><span>Costi generali</span><span class="out">${eur(s.otherOut)}</span></div>
       <div class="kv"><span>Lavori (completati)</span><span>${s.count} (${s.done})</span></div>
       <div class="kv"><span>Fatturato medio all'ora</span><span>${s.minutes ? eur(s.perHour) + '/h' : '—'}</span></div>
     </div>
@@ -494,15 +494,15 @@ function viewRiepilogo() {
     ${topClients.length ? `<div class="card"><h3>Clienti principali</h3>${topClients.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${eur(v)}</span></div>`).join('')}</div>` : ''}
     ${topMats.length ? `<div class="card"><h3>Materiali che costano di più</h3>${topMats.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${eur(v)}</span></div>`).join('')}</div>` : ''}
 
-    <div class="sec">Recap e promemoria</div>
+    <div class="sec">Pianificazione e promemoria</div>
     <div class="card">
       <div class="quick" style="grid-template-columns:1fr 1fr;margin:0">
         <button class="btn" data-a="openRecap" data-id="week">Prossima settimana</button>
         <button class="btn" data-a="openRecap" data-id="month">Prossimo mese</button></div>
-      <button class="btn full" data-a="notifForm">🔔 Promemoria e recap: impostazioni</button></div>
+      <button class="btn full" data-a="notifForm">🔔 Promemoria e pianificazione: impostazioni</button></div>
     <div class="sec">Preventivi</div>
     <div class="card"><div class="small muted">${biz().name ? 'Intestazione: <b style="color:var(--text)">' + esc(biz().name) + '</b>' : 'Inserisci il tuo nome, P.IVA e contatti: compariranno in alto in ogni preventivo.'}</div>
-      <button class="btn full" data-a="bizForm">I miei dati per i preventivi</button></div>
+      <button class="btn full" data-a="bizForm">Intestazione documenti</button></div>
     <div class="sec">Backup e dati</div>
     <div class="card">
       <div class="small ${daysSince === null || daysSince > 14 ? 'out' : 'muted'}">${daysSince === null ? 'Non hai ancora fatto un backup.' : daysSince === 0 ? 'Ultimo backup: oggi.' : `Ultimo backup: ${daysSince} giorn${daysSince === 1 ? 'o' : 'i'} fa.`}
@@ -537,7 +537,7 @@ function render() {
   $('#title').textContent = v.title;
   $('#back').hidden = !S.jobId && !S.quoteId && !S.recap;
   const warn = (saveFailed || !storageWorks())
-    ? `<div class="hint" style="background:var(--red-soft)"><b style="color:var(--red)">I dati NON vengono salvati.</b> Probabilmente stai usando una finestra privata di Safari. Apri il link in una finestra normale di Safari, poi Condividi → "Aggiungi alla schermata Home" e usa sempre l'icona.</div>` : '';
+    ? `<div class="hint" style="background:var(--red-soft)"><b style="color:var(--red)">I dati non vengono salvati.</b> Probabilmente stai usando una finestra privata di Safari. Apri il link in una finestra normale di Safari, poi Condividi → "Aggiungi alla schermata Home" e usa sempre l'icona.</div>` : '';
   $('#main').innerHTML = warn + timerBanner() + v.html;
   $('#fab').hidden = !!S.jobId || !!S.quoteId || !!S.recap || S.tab === 'riepilogo';
 }
@@ -673,7 +673,7 @@ function jobForm(j, presetDate, fromQuote) {
   const qSel = avail.length ? `<label>Da un preventivo <span class="muted">(facoltativo)</span><select name="quoteId">${opt('', j.quoteId || '', '— Nessuno —')}${avail.map(q => opt(q.id, j.quoteId || '', `N. ${q.number} · ${q.title || 'Preventivo'}${q.client ? ' · ' + q.client : ''} · ${eur(quoteTotals(q).tot)}`)).join('')}</select></label>` : '';
   const body = `${qSel}
     <label>Lavoro da fare<input name="title" placeholder="Es. Perdita sotto lavello" value="${esc(j.title)}"></label>
-    <label>N. bolla cartacea<input name="bolla" placeholder="Es. 0452" value="${esc(j.bolla)}" autocomplete="off"></label>
+    <label>N. bolla di lavoro<input name="bolla" placeholder="Es. 0452" value="${esc(j.bolla)}" autocomplete="off"></label>
     <label class="ac-wrap">Cliente<input name="client" placeholder="Nome e cognome" value="${esc(j.client)}"></label>
     <div class="row"><label>Telefono<input name="phone" type="tel" value="${esc(j.phone)}"></label></div>
     <label>Indirizzo<input name="address" placeholder="Via, numero, città" value="${esc(j.address)}"></label>
@@ -708,7 +708,7 @@ function jobForm(j, presetDate, fromQuote) {
     },
     remove: () => { db.materials = db.materials.filter(m => m.jobId !== j.id); db.todo = (db.todo || []).filter(t => t.jobId !== j.id); db.jobs = db.jobs.filter(x => x !== j); if (S.jobId === j.id) S.jobId = null; },
     delTitle: 'Eliminare questo lavoro?',
-    delMsg: () => `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da comprare collegati. Non si potrà più recuperare.`,
+    delMsg: () => `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da ordinare collegati. Non si potrà più recuperare.`,
     init: f => {
       // Scegliendo un preventivo, il lavoro si compila con i suoi dati
       const fillFromQuote = () => {
@@ -911,7 +911,7 @@ const A = {
   delMat: async id => {
     const m = getMat(id); if (!m) return;
     closeSwipe();
-    if (!(await askConfirm('Eliminare questo materiale?', `"${m.name || 'Materiale'}"${m.brand ? ' (' + m.brand + ')' : ''} · ${eur(matTotal(m))}. La spesa verrà tolta anche da Soldi e Riepilogo.`))) return;
+    if (!(await askConfirm('Eliminare questo materiale?', `"${m.name || 'Materiale'}"${m.brand ? ' (' + m.brand + ')' : ''} · ${eur(matTotal(m))}. La spesa verrà tolta anche da Contabilità e Riepilogo.`))) return;
     db.materials = db.materials.filter(x => x !== m);
     (db.todo || []).forEach(t => { if (t.matId === id) t.matId = ''; });
     save(); render(); toast('Materiale eliminato');
@@ -919,7 +919,7 @@ const A = {
   delJob: async id => {
     const j = getJob(id); if (!j) return;
     closeSwipe();
-    if (!(await askConfirm('Eliminare questo lavoro?', `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da comprare collegati. Non si potrà più recuperare.`))) return;
+    if (!(await askConfirm('Eliminare questo lavoro?', `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da ordinare collegati. Non si potrà più recuperare.`))) return;
     db.materials = db.materials.filter(m => m.jobId !== id); db.todo = (db.todo || []).filter(t => t.jobId !== id); db.jobs = db.jobs.filter(x => x !== j);
     save(); render(); toast('Lavoro eliminato');
   },
