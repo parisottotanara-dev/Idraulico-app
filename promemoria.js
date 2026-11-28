@@ -89,7 +89,7 @@ function icsFold(line) { // righe al massimo di 75 caratteri, come vuole lo stan
 function icsAlarm(trigger, text) { return ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc(text), 'TRIGGER:' + trigger, 'END:VALARM']; }
 function jobVevent(j) {
   const summary = (j.title || 'Lavoro') + (j.client ? ' – ' + j.client : '');
-  const desc = [j.client && 'Cliente: ' + j.client, j.phone && 'Tel. ' + j.phone, j.address && 'Indirizzo: ' + j.address, num(j.amount) ? 'Importo: ' + eur(j.amount) : '', j.notes].filter(Boolean).join('\n');
+  const desc = [j.bolla && 'Bolla n. ' + j.bolla, j.client && 'Cliente: ' + j.client, j.phone && 'Tel. ' + j.phone, j.address && 'Indirizzo: ' + j.address, num(j.amount) ? 'Importo: ' + eur(j.amount) : '', j.notes].filter(Boolean).join('\n');
   const L = ['BEGIN:VEVENT', `UID:${j.id}@agenda-idraulico`, 'DTSTAMP:' + icsUTC(), 'LAST-MODIFIED:' + icsUTC(), 'SEQUENCE:' + (j.calSeq || 0), 'SUMMARY:' + icsEsc(summary)];
   if (j.time) {
     const s = jobStart(j), e = new Date(s.getTime() + Math.max(60, Math.round(j.minutes || 0)) * 60000);

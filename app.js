@@ -1,7 +1,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '25';
+const APP_VERSION = '26';
 const KEY = 'idraulico.data.v1';
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -175,7 +175,7 @@ function jobItem(j, showDate = true) {
     <button class="item sw-front" data-a="openJob" data-id="${j.id}">
     <div class="time">${showDate ? `<div class="small">${esc(fmtDate(j.date, { day: 'numeric', month: 'short' }))}</div>` : ''}${esc(j.time || (showDate ? '' : '—'))}</div>
     <div class="main"><div class="t">${j.important ? '<span class="star">★</span> ' : ''}${esc(j.title || 'Lavoro')}</div>
-      <div class="s">${j.client ? esc(j.client) + ' · ' : ''}<span class="chip ${col}">${lab}</span>${j.timerStart ? ' <span class="chip amber">⏱ in corso</span>' : ''}</div></div>
+      <div class="s">${j.client ? esc(j.client) + ' · ' : ''}${j.bolla ? 'Bolla ' + esc(j.bolla) + ' · ' : ''}<span class="chip ${col}">${lab}</span>${j.timerStart ? ' <span class="chip amber">⏱ in corso</span>' : ''}</div></div>
     ${money}</button></div>`;
 }
 function flowItem(f) {
@@ -247,7 +247,7 @@ function viewAgenda() {
     <button class="btn solid full" data-a="exportJson">Salva backup adesso</button></div>` : '';
   return {
     title: 'Agenda',
-    html: `${typeof remindersBanner === 'function' ? remindersBanner() : ''}${installHint}${backupHint}
+    html: `${typeof remindersBanner === 'function' ? remindersBanner() : ''}${installHint}
     <div class="card">${monthNav(`${MONTHS[m]} ${y}`, 'calPrev', 'calNext', 'calToday')}<div class="cal">${cells}</div></div>
     <div class="sec">${esc(fmtDateLong(S.day))}</div>
     <div class="list">${dayJobs.map(j => jobItem(j, false)).join('') || `<div class="empty">Nessun impegno.<br><button class="btn full" data-a="newJob">+ Aggiungi impegno</button></div>`}</div>
@@ -262,7 +262,7 @@ function jobsList() {
   if (S.filter === 'completati') list = list.filter(j => j.status === 'completato');
   if (S.filter === 'incassare') list = list.filter(isUnpaid);
   if (S.filter === 'importanti') list = list.filter(j => j.important);
-  if (q) list = list.filter(j => [j.title, j.client, j.address, j.notes, j.phone].join(' ').toLowerCase().includes(q));
+  if (q) list = list.filter(j => [j.title, j.client, j.address, j.notes, j.phone, j.bolla && 'bolla ' + j.bolla].join(' ').toLowerCase().includes(q));
   list.sort((a, b) => byDateTime(b, a));
   if (!list.length) return `<div class="list"><div class="empty">${db.jobs.length ? 'Nessun lavoro trovato.' : 'Nessun lavoro ancora.<br>Tocca + per aggiungerne uno.'}</div></div>`;
   let html = '', cur = '';
@@ -285,7 +285,7 @@ function viewLavori() {
   if (S.lavMode === 'preventivi') return { title: 'Lavori', html: sw + viewQuotes() };
   return {
     title: 'Lavori',
-    html: sw + `<input id="q" class="search" type="search" placeholder="Cerca cliente, lavoro, indirizzo…" value="${esc(S.q)}">
+    html: sw + `<input id="q" class="search" type="search" placeholder="Cerca cliente, lavoro, indirizzo, n. bolla…" value="${esc(S.q)}">
       <div class="seg">${f.map(([k, l]) => `<button class="${S.filter === k ? 'on' : ''}" data-a="filter" data-id="${k}">${l}</button>`).join('')}</div>
       <div id="list">${jobsList()}</div>`
   };
@@ -301,6 +301,7 @@ function viewJob(j) {
     html: `<div class="card jh">
       <h2>${esc(j.title || 'Lavoro')}</h2>
       <div class="muted">${esc(fmtDateLong(j.date))}${j.time ? ' · ore ' + esc(j.time) : ''}</div>
+      ${j.bolla ? `<div style="margin-top:4px"><span class="chip">📄 Bolla n. ${esc(j.bolla)}</span></div>` : ''}
       <div style="margin-top:6px">${j.important ? '<span class="chip amber">★ Importante</span> ' : ''}<span class="chip ${col}">${lab}</span> ${j.paid ? '<span class="chip green">Pagato</span>' : amount > 0 && j.status !== 'annullato' ? '<span class="chip amber">Da incassare</span>' : ''}</div>
       ${j.client ? `<div style="margin-top:10px;font-weight:600">${esc(j.client)}</div>` : ''}
       ${j.address ? `<div class="muted small">${esc(j.address)}</div>` : ''}
@@ -641,6 +642,7 @@ function jobForm(j, presetDate, fromQuote) {
   const qSel = avail.length ? `<label>Da un preventivo <span class="muted">(facoltativo)</span><select name="quoteId">${opt('', j.quoteId || '', '— Nessuno —')}${avail.map(q => opt(q.id, j.quoteId || '', `N. ${q.number} · ${q.title || 'Preventivo'}${q.client ? ' · ' + q.client : ''} · ${eur(quoteTotals(q).tot)}`)).join('')}</select></label>` : '';
   const body = `${qSel}
     <label>Lavoro da fare<input name="title" placeholder="Es. Perdita sotto lavello" value="${esc(j.title)}"></label>
+    <label>N. bolla cartacea<input name="bolla" placeholder="Es. 0452" value="${esc(j.bolla)}" autocomplete="off"></label>
     <label class="ac-wrap">Cliente<input name="client" placeholder="Nome e cognome" value="${esc(j.client)}"></label>
     <div class="row"><label>Telefono<input name="phone" type="tel" value="${esc(j.phone)}"></label></div>
     <label>Indirizzo<input name="address" placeholder="Via, numero, città" value="${esc(j.address)}"></label>
@@ -658,7 +660,7 @@ function jobForm(j, presetDate, fromQuote) {
   return openSheet(isNew ? 'Nuovo lavoro' : 'Modifica lavoro', body, {
     isNew,
     apply: d => Object.assign(j, {
-      title: d.title.trim(), client: d.client.trim(), phone: d.phone.trim(), address: d.address.trim(),
+      title: d.title.trim(), bolla: (d.bolla || '').trim(), client: d.client.trim(), phone: d.phone.trim(), address: d.address.trim(),
       date: d.date || j.date || today(), time: d.time, status: d.status,
       minutes: Math.max(0, num(d.h) * 60 + num(d.mi)),
       amount: num(d.amount), paid: !!d.paid, paidDate: d.paid ? (d.paidDate || today()) : '', payMethod: d.payMethod, notes: d.notes.trim(),
