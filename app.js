@@ -1,7 +1,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 const KEY = 'idraulico.data.v1';
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -706,9 +706,9 @@ function jobForm(j, presetDate, fromQuote) {
       const n = addQuoteMaterials(j); if (n) { save(); toast(`Aggiunt${n === 1 ? 'o 1 materiale' : 'i ' + n + ' materiali'} dal preventivo (spese)`); }
       if (typeof offerCal === 'function') offerCal(j);
     },
-    remove: () => { db.materials = db.materials.filter(m => m.jobId !== j.id); (db.todo || []).forEach(t => { if (t.jobId === j.id) t.jobId = ''; }); db.jobs = db.jobs.filter(x => x !== j); if (S.jobId === j.id) S.jobId = null; },
+    remove: () => { db.materials = db.materials.filter(m => m.jobId !== j.id); db.todo = (db.todo || []).filter(t => t.jobId !== j.id); db.jobs = db.jobs.filter(x => x !== j); if (S.jobId === j.id) S.jobId = null; },
     delTitle: 'Eliminare questo lavoro?',
-    delMsg: () => `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali collegati. Non si potrà più recuperare.`,
+    delMsg: () => `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da comprare collegati. Non si potrà più recuperare.`,
     init: f => {
       // Scegliendo un preventivo, il lavoro si compila con i suoi dati
       const fillFromQuote = () => {
@@ -919,8 +919,8 @@ const A = {
   delJob: async id => {
     const j = getJob(id); if (!j) return;
     closeSwipe();
-    if (!(await askConfirm('Eliminare questo lavoro?', `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali collegati. Non si potrà più recuperare.`))) return;
-    db.materials = db.materials.filter(m => m.jobId !== id); (db.todo || []).forEach(t => { if (t.jobId === id) t.jobId = ''; }); db.jobs = db.jobs.filter(x => x !== j);
+    if (!(await askConfirm('Eliminare questo lavoro?', `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da comprare collegati. Non si potrà più recuperare.`))) return;
+    db.materials = db.materials.filter(m => m.jobId !== id); db.todo = (db.todo || []).filter(t => t.jobId !== id); db.jobs = db.jobs.filter(x => x !== j);
     save(); render(); toast('Lavoro eliminato');
   },
   hideInstall: () => { db.settings.hideInstall = true; save(); render(); },
