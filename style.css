@@ -251,3 +251,11 @@ main{flex:1 1 auto;min-height:0;width:100%;max-width:none;margin:0;overflow-y:au
   padding:4px max(16px,calc((100% - 688px)/2)) calc(var(--tabh) + 40px)}
 #tabs{position:relative;left:auto;right:auto;bottom:auto;flex:none;background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}
 #fab{bottom:calc(var(--tabh) + var(--safe-b) + 16px)}
+/* Testi lunghi senza spazi (codici, link) vanno a capo invece di allargare la pagina */
+main,.sheet-body,.ask{overflow-wrap:anywhere}
+/* Schermi piccoli (iPhone SE): colonne che si stringono, tabelle più compatte */
+.grid2,.grid3{grid-template-columns:repeat(var(--cols,2),minmax(0,1fr))}
+.grid3{--cols:3}
+.grid3 .stat .v{font-size:clamp(13px,4.2vw,16px)}
+.card:has(table){overflow-x:auto}
+@media (max-width:380px){table{font-size:12px} th,td{padding:6px 2px} .stat .v{font-size:18px} .grid3 .stat{padding:9px 8px}}

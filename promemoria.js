@@ -132,7 +132,8 @@ const icsWrap = events => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Agenda I
 const calSig = j => [j.date, j.time, j.title, j.client, j.address, jobRems(j).join(',')].join('|');
 const calState = j => !j.calSig ? 'none' : j.calSig === calSig(j) ? 'ok' : 'changed';
 /** Impegni futuri che hanno promemoria ma non sono (aggiornati) nel Calendario */
-const calPending = () => db.jobs.filter(j => j.status === 'programmato' && j.date >= today() && jobRems(j).length && calState(j) !== 'ok').sort(byDateTime);
+const in14 = () => { const d = new Date(); d.setDate(d.getDate() + 14); return iso(d); };
+const calPending = () => { const lim = in14(); return db.jobs.filter(j => j.status === 'programmato' && j.date >= today() && j.date <= lim && jobRems(j).length && calState(j) !== 'ok').sort(byDateTime); };
 function calLabel(j) {
   const st = calState(j);
   return st === 'ok' ? '<span class="in">✓ Nel Calendario dell\'iPhone: gli avvisi arriveranno</span>'
@@ -200,7 +201,7 @@ function offerCal(j) {
 /** Riquadro in Agenda: impegni che non riceveranno avvisi */
 function calBanner() {
   const p = calPending(); if (!p.length) return '';
-  return `<div class="hint" style="background:var(--accent-soft)"><b>🔔 ${p.length === 1 ? '1 impegno non è' : p.length + ' impegni non sono'} ancora nel Calendario</b> dell'iPhone, quindi non riceverai gli avvisi${p.length <= 3 ? ': ' + p.map(j => esc(j.title || 'Lavoro')).join(', ') : ''}.
+  return `<div class="hint" style="background:var(--accent-soft)"><b>🔔 ${p.length === 1 ? '1 impegno non è' : p.length + ' impegni non sono'} ancora nel Calendario</b> dell'iPhone (prossime 2 settimane), quindi non riceverai gli avvisi${p.length <= 3 ? ': ' + p.map(j => esc(j.title || 'Lavoro')).join(', ') : ''}.
     <button class="btn solid full" data-a="calPendingAdd">${ICON.calendar} ${p.length === 1 ? 'Aggiungilo' : 'Aggiungili tutti'} al Calendario</button></div>`;
 }
 
@@ -237,7 +238,8 @@ function remindersBanner() {
   return `<div class="remind">
     <div class="remind-h">🔔 Promemoria</div>
     ${rc.map(x => `<div class="remind-it"><button class="link" data-a="openRecap" data-id="${x.kind}:${x.key}">${x.kind === 'week' ? 'Recap della prossima settimana' : 'Recap del prossimo mese'} →</button><button class="remind-x" data-a="seenRem" data-id="${x.key}" aria-label="Chiudi">✕</button></div>`).join('')}
-    ${r.map(x => `<div class="remind-it"><button class="link" data-a="openJob" data-id="${x.j.id}"><b>${esc(x.j.title || 'Lavoro')}</b>${x.j.client ? ' · ' + esc(x.j.client) : ''} — ${when(x)}${x.j.time ? ' (ore ' + esc(x.j.time) + ')' : ''}</button><button class="remind-x" data-a="seenRem" data-id="${esc(x.key)}" aria-label="Chiudi">✕</button></div>`).join('')}
+    ${(S.remAll ? r : r.slice(0, 3)).map(x => `<div class="remind-it"><button class="link" data-a="openJob" data-id="${x.j.id}"><b>${esc(x.j.title || 'Lavoro')}</b>${x.j.client ? ' · ' + esc(x.j.client) : ''} — ${when(x)}${x.j.time ? ' (ore ' + esc(x.j.time) + ')' : ''}</button><button class="remind-x" data-a="seenRem" data-id="${esc(x.key)}" aria-label="Chiudi">✕</button></div>`).join('')}
+    ${r.length > 3 ? `<div class="remind-it"><button class="link" data-a="remAll">${S.remAll ? 'Mostra meno' : `e altri ${r.length - 3} promemoria…`}</button><button class="link small" data-a="seenAllRem" style="flex:none;color:var(--muted)">Chiudi tutti</button></div>` : ''}
   </div>${cb}`;
 }
 // Notifica di sistema mentre l'app è aperta (solo se l'utente l'ha permessa)
@@ -385,6 +387,8 @@ function notifForm() {
 
 Object.assign(A, {
   seenRem: key => { notifS().seen[key] = 1; save(); render(); },
+  remAll: () => { S.remAll = !S.remAll; render(); },
+  seenAllRem: () => { const n = notifS(); dueReminders().forEach(x => { n.seen[x.key] = 1; }); dueRecaps().forEach(x => { n.seen[x.key] = 1; }); S.remAll = false; save(); render(); },
   openRecap: v => {
     const [kind, key] = v.split(':');
     if (key) notifS().seen[key] = 1, save();
@@ -402,3 +406,10 @@ Object.assign(A, {
   statN: v => { S.statN = +v; S.statSel = null; render(); },
   statSel: i => { S.statSel = +i; render(); }
 });
+
+// Pulizia: i promemoria già chiusi/mostrati più vecchi di 60 giorni non servono più (altrimenti crescono all'infinito)
+(function pruneSeen() {
+  const n = db.settings.notif; if (!n) return;
+  const lim = new Date(); lim.setDate(lim.getDate() - 60); const L = iso(lim);
+  ['seen', 'shown'].forEach(k => { const o = n[k] || {}; Object.keys(o).forEach(key => { const d = (key.match(/\d{4}-\d{2}-\d{2}/) || [])[0]; if (d && d < L) delete o[key]; }); });
+})();

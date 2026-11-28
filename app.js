@@ -1,7 +1,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '26';
+const APP_VERSION = '28';
 const KEY = 'idraulico.data.v1';
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -78,17 +78,37 @@ async function idbSet(k, v) {
   const d = await idb();
   return new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
 }
-let saveFailed = false;
+/* Salvataggio
+   - L'archivio principale è IndexedDB (nessun limite pratico di spazio).
+   - Finché i dati sono piccoli c'è anche una copia in localStorage (più veloce all'avvio);
+     quando superano ~1,5 milioni di caratteri la copia viene tolta, perché su iPhone
+     localStorage ha un limite di circa 5 MB e l'app non riuscirebbe più a salvare.
+   - Mentre si scrive in un modulo si salva mezzo secondo dopo l'ultima lettera (saveSoon),
+     e comunque subito alla chiusura del modulo o dell'app. */
+const WHERE = 'idraulico.where';
+const LS_MAX = 1500000;
+let saveFailed = false, dbReady = true, saveTimer = null, clientsCache = null;
 function save() {
+  clearTimeout(saveTimer); saveTimer = null;
+  if (!dbReady) return; // dati non ancora caricati: non sovrascrivere l'archivio con dati vuoti
   db.savedAt = Date.now();
+  clientsCache = null; // la rubrica clienti si ricalcola alla prossima apertura
   const json = JSON.stringify(db);
-  let ok = false;
-  try { localStorage.setItem(KEY, json); ok = localStorage.getItem(KEY) === json; } catch (e) { ok = false; }
-  idbSet('data', json).then(() => { if (saveFailed) { saveFailed = false; render(); } }).catch(() => {
-    if (!ok) { saveFailed = true; alert('ATTENZIONE: il telefono non permette di salvare i dati. Apri l\'app dall\'icona sulla schermata Home e non da una finestra privata di Safari.'); }
+  let lsOk = false;
+  if (json.length < LS_MAX) {
+    try { localStorage.setItem(KEY, json); localStorage.setItem(WHERE, 'ls'); lsOk = true; } catch (e) { lsOk = false; }
+  }
+  idbSet('data', json).then(() => {
+    if (!lsOk) { try { localStorage.removeItem(KEY); localStorage.setItem(WHERE, 'idb'); } catch (e) {} }
+    if (saveFailed) { saveFailed = false; render(); }
+  }).catch(() => {
+    if (!lsOk) { saveFailed = true; render(); alert('ATTENZIONE: il telefono non permette di salvare i dati. Apri l\'app dall\'icona sulla schermata Home e non da una finestra privata di Safari.'); }
   });
-  if (!ok) saveFailed = true;
 }
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 500); }
+function flushSave() { if (saveTimer) save(); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
+window.addEventListener('pagehide', flushSave);
 function storageWorks() {
   try { localStorage.setItem('_t', '1'); const ok = localStorage.getItem('_t') === '1'; localStorage.removeItem('_t'); return ok; } catch (e) { return false; }
 }
@@ -96,19 +116,22 @@ function storageWorks() {
 async function recover() {
   try {
     const raw = await idbGet('data');
-    if (!raw) { if (db.jobs.length || db.materials.length || db.moves.length) idbSet('data', JSON.stringify(db)).catch(() => {}); return; }
+    if (!raw) { if (dbReady && (db.jobs.length || db.materials.length || db.moves.length)) idbSet('data', JSON.stringify(db)).catch(() => {}); return; }
     const d = normalize(JSON.parse(raw));
     const localEmpty = !db.jobs.length && !db.materials.length && !db.moves.length;
     if (document.querySelector('.sheet-wrap')) return;
     if ((d.savedAt || 0) > (db.savedAt || 0) || (localEmpty && (d.jobs.length || d.materials.length || d.moves.length))) {
-      db = d;
-      try { localStorage.setItem(KEY, raw); } catch (e) {}
+      const wasReady = dbReady;
+      db = d; dbReady = true;
+      if (raw.length < LS_MAX) try { localStorage.setItem(KEY, raw); } catch (e) {}
       if (!document.querySelector('.sheet-wrap')) render();
-      toast('Dati recuperati');
+      if (wasReady) toast('Dati recuperati');
     }
   } catch (e) {}
 }
 let db = load();
+// Dati grandi tenuti solo in IndexedDB: si aspetta di averli letti prima di poter salvare
+try { if (localStorage.getItem(WHERE) === 'idb' && !localStorage.getItem(KEY)) dbReady = false; } catch (e) {}
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 const getJob = id => db.jobs.find(j => j.id === id);
@@ -265,7 +288,9 @@ function jobsList() {
   if (q) list = list.filter(j => [j.title, j.client, j.address, j.notes, j.phone, j.bolla && 'bolla ' + j.bolla].join(' ').toLowerCase().includes(q));
   list.sort((a, b) => byDateTime(b, a));
   if (!list.length) return `<div class="list"><div class="empty">${db.jobs.length ? 'Nessun lavoro trovato.' : 'Nessun lavoro ancora.<br>Tocca + per aggiungerne uno.'}</div></div>`;
-  let html = '', cur = '';
+  // si mostrano solo i primi (i più recenti): gli altri con "Mostra altri"
+  const total = list.length; list = list.slice(0, S.jobShow || PAGE);
+  let html = q ? `<div class="muted small" style="margin:0 4px 6px">${total} risultat${total === 1 ? 'o' : 'i'}</div>` : '', cur = '';
   list.forEach(j => {
     const k = j.date.slice(0, 7);
     if (k !== cur) {
@@ -275,8 +300,10 @@ function jobsList() {
     }
     html += jobItem(j);
   });
-  return html + '</div>';
+  return html + '</div>' + moreBtn(total, list.length, 'moreJobs');
 }
+const PAGE = 60;
+const moreBtn = (total, shown, act) => total > shown ? `<button class="btn full" data-a="${act}" style="margin-bottom:14px">Mostra altri (${Math.min(PAGE * 2, total - shown)} di ${total - shown})</button>` : '';
 function viewLavori() {
   const unpaid = db.jobs.filter(isUnpaid);
   const f = [['tutti', 'Tutti'], ['programmati', 'Da fare'], ['completati', 'Fatti'], ['incassare', `Da incassare${unpaid.length ? ' (' + unpaid.length + ')' : ''}`], ['importanti', '★ Importanti']];
@@ -361,7 +388,8 @@ function viewSoldi() {
       <div class="stat"><div class="l">Uscite</div><div class="v out">${eur(out)}</div></div>
       <div class="stat"><div class="l">Saldo</div><div class="v ${inn - out >= 0 ? '' : 'out'}">${eur(inn - out)}</div></div>
     </div>
-    ${unpaid.length ? `<div class="sec">Da incassare · ${eur(sum(unpaid.map(j => num(j.amount))))}</div><div class="list">${unpaid.map(j => jobItem(j)).join('')}</div>` : ''}
+    ${unpaid.length ? `<div class="sec">Da incassare · ${eur(sum(unpaid.map(j => num(j.amount))))}</div><div class="list">${unpaid.slice(0, 10).map(j => jobItem(j)).join('')}</div>
+      ${unpaid.length > 10 ? `<button class="btn full" data-a="allUnpaid" style="margin-bottom:14px">Vedi tutti i ${unpaid.length} da incassare</button>` : ''}` : ''}
     <div class="sec">Movimenti del mese</div>
     <div class="list">${f.map(flowItem).join('') || '<div class="empty">Nessun movimento in questo mese.<br>Tocca + per aggiungere un\'entrata o una spesa.</div>'}</div>
     <p class="muted small" style="margin:0 4px">Gli incassi dei lavori pagati e i materiali comprati compaiono qui da soli. Con + aggiungi le altre spese (gasolio, attrezzi, furgone…) o entrate.</p>`
@@ -390,18 +418,20 @@ function matList() {
       <div class="r num">${eur(r.tot)}</div></button>`).join('')}</div>`;
   }
   list.sort((a, b) => b.date.localeCompare(a.date));
-  let html = '', cur = '';
+  const monthTot = {}; list.forEach(x => { const k = x.date.slice(0, 7); monthTot[k] = (monthTot[k] || 0) + matTotal(x); });
+  const total = list.length; list = list.slice(0, S.matShow || PAGE);
+  let html = q ? `<div class="muted small" style="margin:0 4px 6px">${total} risultat${total === 1 ? 'o' : 'i'}</div>` : '', cur = '';
   list.forEach(m => {
     const k = m.date.slice(0, 7);
     if (k !== cur) {
       if (cur) html += '</div>';
       const [y, mo] = k.split('-');
-      const tot = sum(list.filter(x => x.date.startsWith(k)).map(matTotal));
+      const tot = monthTot[k];
       html += `<div class="sec">${MONTHS[+mo - 1]} ${y} · ${eur(tot)}</div><div class="list">`; cur = k;
     }
     html += matItem(m);
   });
-  return html + '</div>';
+  return html + '</div>' + moreBtn(total, list.length, 'moreMats');
 }
 function viewMateriali() {
   return {
@@ -516,6 +546,7 @@ function render() {
    I clienti si salvano da soli: ogni nome usato in un lavoro o preventivo finisce in rubrica
    con gli ultimi telefono, indirizzo ed email inseriti. */
 function getClients() {
+  if (clientsCache) return clientsCache;
   const m = new Map();
   [...db.jobs, ...db.quotes].map(x => ({ x, t: x.created || 0 })).sort((a, b) => a.t - b.t).forEach(({ x, t }) => {
     const name = (x.client || '').trim(); if (!name) return;
@@ -524,7 +555,7 @@ function getClients() {
     ['phone', 'address', 'email'].forEach(f => { if (x[f]) c[f] = x[f]; });
     m.set(k, c);
   });
-  return [...m.values()].sort((a, b) => b.last - a.last);
+  return (clientsCache = [...m.values()].sort((a, b) => b.last - a.last));
 }
 /** Tendina sotto il campo Cliente: scegliendo un nome compila tutti i suoi dati */
 function clientPicker(f, self) {
@@ -606,11 +637,11 @@ function openSheet(title, body, cfg) {
     const empty = cfg.empty();
     if (!inserted && !empty) { cfg.add(); inserted = true; }
     else if (inserted && cfg.isNew && empty) { cfg.remove(); inserted = false; }
-    if (inserted || cfg.isNew) save();
+    if (inserted || cfg.isNew) saveSoon();
     lbl.textContent = inserted ? 'Salvato ✓' : '';
   };
   const close = () => {
-    sync();
+    sync(); save();
     el.remove(); document.body.style.overflow = '';
     if (inserted && cfg.after) cfg.after();
     render();
@@ -663,7 +694,7 @@ function jobForm(j, presetDate, fromQuote) {
       title: d.title.trim(), bolla: (d.bolla || '').trim(), client: d.client.trim(), phone: d.phone.trim(), address: d.address.trim(),
       date: d.date || j.date || today(), time: d.time, status: d.status,
       minutes: Math.max(0, num(d.h) * 60 + num(d.mi)),
-      amount: num(d.amount), paid: !!d.paid, paidDate: d.paid ? (d.paidDate || today()) : '', payMethod: d.payMethod, notes: d.notes.trim(),
+      amount: Math.abs(num(d.amount)), paid: !!d.paid, paidDate: d.paid ? (d.paidDate || today()) : '', payMethod: d.payMethod, notes: d.notes.trim(),
       quoteId: d.quoteId !== undefined ? d.quoteId : (j.quoteId || ''),
       reminders: readRems(d)
     }),
@@ -675,7 +706,7 @@ function jobForm(j, presetDate, fromQuote) {
       const n = addQuoteMaterials(j); if (n) { save(); toast(`Aggiunt${n === 1 ? 'o 1 materiale' : 'i ' + n + ' materiali'} dal preventivo (spese)`); }
       if (typeof offerCal === 'function') offerCal(j);
     },
-    remove: () => { db.materials = db.materials.filter(m => m.jobId !== j.id); db.jobs = db.jobs.filter(x => x !== j); if (S.jobId === j.id) S.jobId = null; },
+    remove: () => { db.materials = db.materials.filter(m => m.jobId !== j.id); (db.todo || []).forEach(t => { if (t.jobId === j.id) t.jobId = ''; }); db.jobs = db.jobs.filter(x => x !== j); if (S.jobId === j.id) S.jobId = null; },
     delTitle: 'Eliminare questo lavoro?',
     delMsg: () => `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali collegati. Non si potrà più recuperare.`,
     init: f => {
@@ -722,7 +753,7 @@ function matForm(m, jobId) {
     <label>Note<textarea name="notes">${esc(m.notes)}</textarea></label>`;
   return openSheet(isNew ? 'Nuovo materiale' : 'Modifica materiale', body, {
     isNew,
-    apply: d => Object.assign(m, { name: d.name.trim(), brand: d.brand.trim(), qty: num(d.qty) || 1, unit: d.unit, unitCost: num(d.unitCost), date: d.date || m.date || today(), supplier: d.supplier.trim(), jobId: d.jobId, notes: d.notes.trim() }),
+    apply: d => Object.assign(m, { name: d.name.trim(), brand: d.brand.trim(), qty: Math.abs(num(d.qty)) || 1, unit: d.unit, unitCost: Math.abs(num(d.unitCost)), date: d.date || m.date || today(), supplier: d.supplier.trim(), jobId: d.jobId, notes: d.notes.trim() }),
     empty: () => !(m.name || m.brand || m.unitCost || m.supplier || m.notes),
     add: () => db.materials.push(m),
     remove: () => { db.materials = db.materials.filter(x => x !== m); },
@@ -758,7 +789,7 @@ function moveForm(v) {
     <label>Data<input type="date" name="date" value="${esc(v.date)}"></label>`;
   return openSheet(isNew ? 'Nuovo movimento' : 'Modifica movimento', body, {
     isNew,
-    apply: d => Object.assign(v, { type: d.type || 'out', amount: num(d.amount), category: d.category.trim(), desc: d.desc.trim(), date: d.date || v.date || today() }),
+    apply: d => Object.assign(v, { type: d.type || 'out', amount: Math.abs(num(d.amount)), category: d.category.trim(), desc: d.desc.trim(), date: d.date || v.date || today() }),
     empty: () => !(v.amount || v.category || v.desc),
     add: () => db.moves.push(v),
     remove: () => { db.moves = db.moves.filter(x => x !== v); },
@@ -792,7 +823,7 @@ function csvCell(v) { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' +
 function toTop() { const m = $('#main'); if (m) m.scrollTop = 0; }
 const shiftMonth = (y, m, d) => { const t = new Date(y, m + d, 1); return [t.getFullYear(), t.getMonth()]; };
 const A = {
-  tab: id => { S.tab = id; S.jobId = null; S.quoteId = null; S.recap = null; render(); toTop(); },
+  tab: id => { S.jobShow = S.matShow = S.qShow = 0; S.tab = id; S.jobId = null; S.quoteId = null; S.recap = null; render(); toTop(); },
   back: () => { if (S.quoteId) S.quoteId = null; else if (S.jobId) S.jobId = null; else S.recap = null; render(); },
   openJob: id => { S.jobId = id; S.quoteId = null; render(); toTop(); },
   fab: () => {
@@ -833,8 +864,12 @@ const A = {
   pNext: () => { if (S.period === 'anno') S.py++; else[S.py, S.pm] = shiftMonth(S.py, S.pm, 1); render(); },
   pToday: () => { const n = new Date(); S.py = n.getFullYear(); S.pm = n.getMonth(); render(); },
   period: id => { S.period = id; render(); },
-  filter: id => { S.filter = id; render(); },
-  matMode: id => { S.matMode = id; render(); },
+  filter: id => { S.filter = id; S.jobShow = 0; render(); },
+  matMode: id => { S.matMode = id; S.matShow = 0; render(); },
+  moreJobs: () => { S.jobShow = (S.jobShow || PAGE) + PAGE * 2; $('#list').innerHTML = jobsList(); },
+  moreMats: () => { S.matShow = (S.matShow || PAGE) + PAGE * 2; $('#list').innerHTML = matList(); },
+  moreQuotes: () => { S.qShow = (S.qShow || PAGE) + PAGE * 2; $('#list').innerHTML = quotesList(); },
+  allUnpaid: () => { S.tab = 'lavori'; S.lavMode = 'lavori'; S.filter = 'incassare'; S.jobShow = 0; render(); toTop(); },
   mapChoice: id => {
     const j = getJob(id); if (!j || !j.address) return;
     const a = encodeURIComponent(j.address);
@@ -885,7 +920,7 @@ const A = {
     const j = getJob(id); if (!j) return;
     closeSwipe();
     if (!(await askConfirm('Eliminare questo lavoro?', `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali collegati. Non si potrà più recuperare.`))) return;
-    db.materials = db.materials.filter(m => m.jobId !== id); db.jobs = db.jobs.filter(x => x !== j);
+    db.materials = db.materials.filter(m => m.jobId !== id); (db.todo || []).forEach(t => { if (t.jobId === id) t.jobId = ''; }); db.jobs = db.jobs.filter(x => x !== j);
     save(); render(); toast('Lavoro eliminato');
   },
   hideInstall: () => { db.settings.hideInstall = true; save(); render(); },
@@ -983,10 +1018,13 @@ document.addEventListener('change', e => {
   if (e.target.id === 'tH' || e.target.id === 'tM')
     setTimeout(() => { const a = document.activeElement; if (!a || (a.id !== 'tH' && a.id !== 'tM')) render(); }, 150);
 });
+let searchTimer = null;
 document.addEventListener('input', e => {
-  if (e.target.id === 'q') { S.q = e.target.value; $('#list').innerHTML = jobsList(); }
-  if (e.target.id === 'qq') { S.qq = e.target.value; $('#list').innerHTML = quotesList(); }
-  if (e.target.id === 'mq') { S.mq = e.target.value; $('#list').innerHTML = S.matMode === 'todo' ? todoList() : matList(); }
+  // ricerca: aggiorna l'elenco quando smette di scrivere (non a ogni lettera)
+  const later = fn => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { const l = $('#list'); if (l) l.innerHTML = fn(); }, 300); };
+  if (e.target.id === 'q') { S.q = e.target.value; S.jobShow = 0; later(jobsList); }
+  if (e.target.id === 'qq') { S.qq = e.target.value; S.qShow = 0; later(quotesList); }
+  if (e.target.id === 'mq') { S.mq = e.target.value; S.matShow = 0; later(() => S.matMode === 'todo' ? todoList() : matList()); }
   if ((e.target.id === 'tH' || e.target.id === 'tM') && S.jobId) {
     // Tempo scritto a mano: diventa il totale (se il cronometro gira, riparte da qui)
     const j = getJob(S.jobId); if (!j) return;
@@ -1060,6 +1098,6 @@ async function checkUpdate(force) {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 setInterval(() => { if (!document.hidden) checkUpdate(); }, 30 * 60000);
 setTimeout(() => checkUpdate(true), 3000);
-render();
 try { localStorage.removeItem('idraulico.draft.v1'); } catch (e) {}
-recover();
+if (dbReady) { render(); recover(); }
+else { $('#main').innerHTML = '<div class="empty">Caricamento dei dati…</div>'; recover().finally(() => { dbReady = true; render(); }); }

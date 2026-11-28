@@ -64,7 +64,8 @@ function quotesList() {
   if (s) list = list.filter(q => [q.number, q.title, q.client, q.address, q.description].join(' ').toLowerCase().includes(s));
   list.sort((a, b) => (b.created || 0) - (a.created || 0));
   if (!list.length) return `<div class="list"><div class="empty">${db.quotes.length ? 'Nessun preventivo trovato.' : 'Nessun preventivo ancora.<br>Tocca + per farne uno.'}</div></div>`;
-  return `<div class="list">${list.map(quoteItem).join('')}</div>`;
+  const total = list.length; list = list.slice(0, S.qShow || PAGE);
+  return `<div class="list">${list.map(quoteItem).join('')}</div>` + moreBtn(total, list.length, 'moreQuotes');
 }
 function viewQuotes() {
   const f = [['tutti', 'Tutti'], ['bozza', 'Da inviare'], ['inviato', 'Inviati'], ['accettato', 'Accettati'], ['rifiutato', 'Rifiutati']];
