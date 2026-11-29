@@ -279,3 +279,4 @@ main,.sheet-body,.ask{overflow-wrap:anywhere}
    Nei campi in cui si scrive resta possibile selezionare, copiare e incollare. */
 html,body,*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.item .r small.out{color:var(--red);font-weight:650}

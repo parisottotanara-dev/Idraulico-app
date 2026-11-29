@@ -62,7 +62,7 @@ function viewBolla(b) {
       <div class="muted small">Bolla n. ${esc(b.number || '—')} · ${esc(fmtDateLong(b.date))}</div>
       <h2 style="margin-top:4px">${esc(b.client || 'Cliente')}</h2>
       ${b.address ? `<div class="muted small">${esc(b.address)}</div>` : ''}
-      <div style="margin-top:6px">${b.sigClient && b.sigClient.img ? '<span class="chip green">Firmata dal cliente</span>' : '<span class="chip amber">Da firmare</span>'} ${b.tipo ? '<span class="chip blue">' + esc(b.tipo) + '</span>' : ''}</div>
+      <div style="margin-top:6px">${b.sigClient && b.sigClient.img ? '<span class="chip green">Firmata dal cliente</span>' : '<span class="chip amber">Da firmare</span>'} ${b.pay ? '<span class="chip green">Pagato · ' + esc(b.pay) + '</span>' : '<span class="chip red">Non pagato</span>'} ${b.tipo ? '<span class="chip blue">' + esc(b.tipo) + '</span>' : ''}</div>
       <div class="actions">
         <button class="btn solid" data-a="shareBolla" data-id="${b.id}">${ICON.share} Invia al cliente</button>
         <button class="btn" data-a="downloadBolla" data-id="${b.id}">${ICON.download} Scarica PDF</button>

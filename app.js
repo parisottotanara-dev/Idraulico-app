@@ -1,7 +1,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '32';
+const APP_VERSION = '33';
 const KEY = 'idraulico.data.v1';
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -192,7 +192,7 @@ const S = {
 function jobItem(j, showDate = true) {
   const [lab, col] = STATUS[j.status] || STATUS.programmato;
   const money = num(j.amount) > 0
-    ? `<div class="r num ${j.paid ? 'in' : ''}">${eur(j.amount)}<small>${j.paid ? 'Pagato' : (j.status === 'annullato' ? '' : 'Da incassare')}</small></div>` : '';
+    ? `<div class="r num ${j.paid ? 'in' : ''}">${eur(j.amount)}<small${!j.paid && j.status !== 'annullato' ? ' class="out"' : ''}>${j.paid ? 'Pagato' : (j.status === 'annullato' ? '' : 'Non pagato')}</small></div>` : '';
   return `<div class="swipe${j.important ? ' imp' : ''}">
     <button class="sw-act sw-left" data-a="toggleImp" data-id="${j.id}" tabindex="-1">${ICON.star}<span>${j.important ? 'Non importante' : 'Importante'}</span></button>
     <button class="sw-act sw-right" data-a="delJob" data-id="${j.id}" tabindex="-1">${ICON.trash}<span>Elimina</span></button>
@@ -332,7 +332,7 @@ function viewJob(j) {
       <h2>${esc(j.title || 'Lavoro')}</h2>
       <div class="muted">${esc(fmtDateLong(j.date))}${j.time ? ' · ore ' + esc(j.time) : ''}</div>
       ${j.bolla ? `<div style="margin-top:4px"><span class="chip">📄 Bolla n. ${esc(j.bolla)}</span></div>` : ''}
-      <div style="margin-top:6px">${j.important ? '<span class="chip amber">★ Importante</span> ' : ''}<span class="chip ${col}">${lab}</span> ${j.paid ? '<span class="chip green">Pagato</span>' : amount > 0 && j.status !== 'annullato' ? '<span class="chip amber">Da incassare</span>' : ''}</div>
+      <div style="margin-top:6px">${j.important ? '<span class="chip amber">★ Importante</span> ' : ''}<span class="chip ${col}">${lab}</span> ${j.paid ? '<span class="chip green">Pagato</span>' : j.status !== 'annullato' && (j.status === 'completato' || amount > 0) ? '<span class="chip red">Non pagato</span>' : ''}</div>
       ${j.client ? `<div style="margin-top:10px;font-weight:600">${esc(j.client)}</div>` : ''}
       ${j.address ? `<div class="muted small">${esc(j.address)}</div>` : ''}
       <div class="actions">
