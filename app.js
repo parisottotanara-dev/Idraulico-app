@@ -1,7 +1,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '33';
+const APP_VERSION = '34';
 const KEY = 'idraulico.data.v1';
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -49,6 +49,7 @@ function normalize(d) {
     quotes: Array.isArray(d.quotes) ? d.quotes : [],
     todo: Array.isArray(d.todo) ? d.todo : [],
     bolle: Array.isArray(d.bolle) ? d.bolle : [],
+    fatture: Array.isArray(d.fatture) ? d.fatture : [],
     materials: Array.isArray(d.materials) ? d.materials : [],
     moves: Array.isArray(d.moves) ? d.moves : [],
     settings: Object.assign({ lastBackup: null, hideInstall: false }, d.settings || {})
@@ -380,6 +381,12 @@ function viewJob(j) {
 }
 
 function viewSoldi() {
+  const msw = `<div class="seg big-seg"><button class="${S.moneyMode !== 'fatt' ? 'on' : ''}" data-a="moneyMode" data-id="mov">€ Movimenti</button>
+    <button class="${S.moneyMode === 'fatt' ? 'on' : ''}" data-a="moneyMode" data-id="fatt">🧾 Fatture</button></div>`;
+  if (S.moneyMode === 'fatt' && typeof viewFatture === 'function') return { title: 'Contabilità', html: msw + viewFatture() };
+  const vs = viewSoldiMov(); vs.html = msw + vs.html; return vs;
+}
+function viewSoldiMov() {
   const from = `${S.my}-${pad(S.mm + 1)}-01`, to = `${S.my}-${pad(S.mm + 1)}-31`;
   const f = flows().filter(x => x.date >= from && x.date <= to).sort((a, b) => b.date.localeCompare(a.date));
   const inn = sum(f.filter(x => x.type === 'in').map(x => x.amount)), out = sum(f.filter(x => x.type === 'out').map(x => x.amount));
@@ -527,8 +534,11 @@ function render() {
   openSwipe = null; drag = null;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.id === S.tab));
   let v;
+  if (S.invId && typeof getInv === 'function' && !getInv(S.invId)) S.invId = null;
   if (S.bollaId && typeof getBolla === 'function' && !getBolla(S.bollaId)) S.bollaId = null;
-  if (S.bollaId) {
+  if (S.invId) {
+    v = viewInv(getInv(S.invId));
+  } else if (S.bollaId) {
     v = viewBolla(getBolla(S.bollaId));
   } else if (S.recap) {
     v = viewRecap(S.recap);
@@ -542,11 +552,11 @@ function render() {
     v = viewJob(j);
   } else v = VIEWS[S.tab]();
   $('#title').textContent = v.title;
-  $('#back').hidden = !S.jobId && !S.quoteId && !S.recap && !S.bollaId;
+  $('#back').hidden = !S.jobId && !S.quoteId && !S.recap && !S.bollaId && !S.invId;
   const warn = (saveFailed || !storageWorks())
     ? `<div class="hint" style="background:var(--red-soft)"><b style="color:var(--red)">I dati non vengono salvati.</b> Probabilmente stai usando una finestra privata di Safari. Apri il link in una finestra normale di Safari, poi Condividi → "Aggiungi alla schermata Home" e usa sempre l'icona.</div>` : '';
   $('#main').innerHTML = warn + timerBanner() + v.html;
-  $('#fab').hidden = !!S.jobId || !!S.quoteId || !!S.recap || !!S.bollaId || S.tab === 'riepilogo';
+  $('#fab').hidden = !!S.jobId || !!S.quoteId || !!S.recap || !!S.bollaId || !!S.invId || S.tab === 'riepilogo';
 }
 
 /* ================= Rubrica clienti =================
@@ -830,14 +840,14 @@ function csvCell(v) { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' +
 function toTop() { const m = $('#main'); if (m) m.scrollTop = 0; }
 const shiftMonth = (y, m, d) => { const t = new Date(y, m + d, 1); return [t.getFullYear(), t.getMonth()]; };
 const A = {
-  tab: id => { S.jobShow = S.matShow = S.qShow = S.bShow = 0; S.tab = id; S.jobId = null; S.quoteId = null; S.recap = null; S.bollaId = null; render(); toTop(); },
-  back: () => { if (S.bollaId) S.bollaId = null; else if (S.quoteId) S.quoteId = null; else if (S.jobId) S.jobId = null; else S.recap = null; render(); },
-  openJob: id => { S.jobId = id; S.quoteId = null; S.bollaId = null; render(); toTop(); },
+  tab: id => { S.jobShow = S.matShow = S.qShow = S.bShow = 0; S.tab = id; S.jobId = null; S.quoteId = null; S.recap = null; S.bollaId = null; S.invId = null; render(); toTop(); },
+  back: () => { if (S.invId) S.invId = null; else if (S.bollaId) S.bollaId = null; else if (S.quoteId) S.quoteId = null; else if (S.jobId) S.jobId = null; else S.recap = null; render(); },
+  openJob: id => { S.jobId = id; S.quoteId = null; S.bollaId = null; S.invId = null; render(); toTop(); },
   fab: () => {
     if (S.tab === 'lavori' && S.lavMode === 'preventivi') quoteForm();
     else if (S.tab === 'lavori' && S.lavMode === 'bolle') bollaForm();
     else if (S.tab === 'agenda' || S.tab === 'lavori') chooseCreate();
-    else if (S.tab === 'soldi') moveForm();
+    else if (S.tab === 'soldi') S.moneyMode === 'fatt' ? invForm() : moveForm();
     else if (S.tab === 'materiali') S.matMode === 'todo' ? todoForm() : matForm();
   },
   newJob: () => jobForm(null, S.day),
@@ -1031,6 +1041,7 @@ document.addEventListener('input', e => {
   // ricerca: aggiorna l'elenco quando smette di scrivere (non a ogni lettera)
   const later = fn => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { const l = $('#list'); if (l) l.innerHTML = fn(); }, 300); };
   if (e.target.id === 'q') { S.q = e.target.value; S.jobShow = 0; later(jobsList); }
+  if (e.target.id === 'iq') { S.iq = e.target.value; S.iShow = 0; later(invList); }
   if (e.target.id === 'bq') { S.bq = e.target.value; S.bShow = 0; later(bolleList); }
   if (e.target.id === 'qq') { S.qq = e.target.value; S.qShow = 0; later(quotesList); }
   if (e.target.id === 'mq') { S.mq = e.target.value; S.matShow = 0; later(() => S.matMode === 'todo' ? todoList() : matList()); }

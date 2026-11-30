@@ -67,6 +67,7 @@ function viewBolla(b) {
         <button class="btn solid" data-a="shareBolla" data-id="${b.id}">${ICON.share} Invia al cliente</button>
         <button class="btn" data-a="downloadBolla" data-id="${b.id}">${ICON.download} Scarica PDF</button>
         <button class="btn" data-a="editBolla" data-id="${b.id}">${ICON.edit} Modifica</button>
+        ${typeof bollaInv === 'function' ? `<button class="btn green" data-a="invFromBolla" data-id="${b.id}">🧾 ${bollaInv(b) ? 'Fattura ' + esc(bollaInv(b).num ? 'n. ' + invLabel(bollaInv(b)) : '(bozza)') : 'Crea fattura'}</button>` : ''}
       </div>
       ${job ? `<button class="btn full" data-a="openJob" data-id="${job.id}">Apri il lavoro collegato →</button>`
         : `<button class="btn green full" data-a="jobFromBolla" data-id="${b.id}">${ICON.calendar} Crea il lavoro in agenda con questi dati</button>`}
@@ -323,7 +324,7 @@ async function makeBollaPdf(b) {
 
 /* ---------- Azioni ---------- */
 Object.assign(A, {
-  openBolla: id => { S.bollaId = id; render(); toTop(); },
+  openBolla: id => { S.bollaId = id; S.invId = null; render(); toTop(); },
   editBolla: id => bollaForm(getBolla(id)),
   newBollaForJob: id => { const ex = db.bolle.find(b => b.jobId === id); if (ex) A.openBolla(ex.id); else bollaForm(null, id); },
   moreBolle: () => { S.bShow = (S.bShow || PAGE) + PAGE * 2; $('#list').innerHTML = bolleList(); },

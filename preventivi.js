@@ -254,14 +254,37 @@ function quoteForm(q) {
 }
 
 /* ---------- I tuoi dati (intestazione del PDF) ---------- */
+/** Prova a dividere un indirizzo scritto tutto insieme ("Via Roma 12, 20121 Milano (MI)") */
+function parseAddress(a) {
+  const r = { via: '', civico: '', cap: '', comune: '', prov: '' };
+  if (!a) return r;
+  const parts = a.split(',').map(x => x.trim()).filter(Boolean);
+  const m1 = /^(.*?)\s+(\d+[A-Za-z]?(?:\/\w+)?)$/.exec(parts[0] || '');
+  if (m1) { r.via = m1[1]; r.civico = m1[2]; } else r.via = parts[0] || '';
+  const rest = parts.slice(1).join(' ');
+  const m2 = /(?:(\d{5})\s+)?([^()]+?)(?:\s*\(([A-Za-z]{2})\))?\s*$/.exec(rest);
+  if (m2) { r.cap = m2[1] || ''; r.comune = (m2[2] || '').trim(); r.prov = (m2[3] || '').toUpperCase(); }
+  return r;
+}
+const fmtAddr = x => [[x.via, x.civico].filter(Boolean).join(' '), [x.cap, x.comune].filter(Boolean).join(' ') + (x.prov ? ` (${x.prov})` : '')].filter(s => s.trim()).join(', ');
+const REGIMI = [['RF01', 'Ordinario'], ['RF19', 'Forfettario (L. 190/2014)'], ['RF02', 'Contribuenti minimi (art. 27 DL 98/2011)']];
 function bizForm() {
   const B = biz();
+  if (!B.via && B.address) Object.assign(B, parseAddress(B.address)); // vecchio indirizzo tutto insieme
+  if (!B.tipoSogg) B.tipoSogg = 'persona';
   const body = `
-    <p class="muted small" style="margin-top:0">Questi dati compaiono in alto in ogni preventivo.</p>
-    <label>Nome / ditta<input name="name" placeholder="Es. Mario Rossi Idraulica" value="${esc(B.name)}"></label>
-    <label>Indirizzo<input name="address" placeholder="Via, numero, CAP, città" value="${esc(B.address)}"></label>
-    <div class="row"><label>Partita IVA<input name="piva" inputmode="numeric" value="${esc(B.piva)}"></label>
-      <label>Codice fiscale<input name="cf" value="${esc(B.cf)}" style="text-transform:uppercase"></label></div>
+    <p class="muted small" style="margin-top:0">Questi dati compaiono in alto in preventivi, bolle e fatture. Per la fattura elettronica servono tutti i dati fiscali.</p>
+    <label>Nome sui documenti<input name="name" placeholder="Es. Mario Rossi Idraulica" value="${esc(B.name)}"></label>
+    <div class="sec" style="margin:18px 0 8px">Dati fiscali</div>
+    <div class="radio"><label><input type="radio" name="tipoSogg" value="persona" ${B.tipoSogg !== 'societa' ? 'checked' : ''}><span class="r-in">Ditta individuale</span></label>
+      <label><input type="radio" name="tipoSogg" value="societa" ${B.tipoSogg === 'societa' ? 'checked' : ''}><span class="r-in">Società</span></label></div>
+    <div class="row bz-persona"><label>Nome<input name="nome" value="${esc(B.nome)}"></label><label>Cognome<input name="cognome" value="${esc(B.cognome)}"></label></div>
+    <label class="bz-societa">Ragione sociale<input name="ragione" placeholder="Es. Rossi Impianti S.r.l." value="${esc(B.ragione)}"></label>
+    <div class="row"><label>Partita IVA<input name="piva" inputmode="numeric" maxlength="11" value="${esc(B.piva)}"></label>
+      <label>Codice fiscale<input name="cf" value="${esc(B.cf)}" maxlength="16" style="text-transform:uppercase"></label></div>
+    <label>Regime fiscale<select name="regime">${REGIMI.map(([v, l]) => opt(v, B.regime || 'RF01', l)).join('')}</select></label>
+    <div class="row"><label style="flex:3">Via / piazza<input name="via" value="${esc(B.via)}"></label><label style="flex:1">N.<input name="civico" value="${esc(B.civico)}"></label></div>
+    <div class="row"><label style="flex:1">CAP<input name="cap" inputmode="numeric" maxlength="5" value="${esc(B.cap)}"></label><label style="flex:2">Comune<input name="comune" value="${esc(B.comune)}"></label><label style="flex:1">Prov.<input name="prov" maxlength="2" style="text-transform:uppercase" value="${esc(B.prov)}"></label></div>
     <div class="row"><label>Telefono<input name="phone" type="tel" value="${esc(B.phone)}"></label>
       <label>Email<input name="email" type="email" inputmode="email" value="${esc(B.email)}"></label></div>
     <label>IBAN (per i bonifici)<input name="iban" value="${esc(B.iban)}" style="text-transform:uppercase"></label>
@@ -273,11 +296,21 @@ function bizForm() {
     <label>Note<textarea name="notes">${esc(B.notes)}</textarea></label>`;
   return openSheet('Intestazione documenti', body, {
     isNew: false, noDelete: true,
-    apply: d => Object.assign(biz(), {
-      name: d.name.trim(), address: d.address.trim(), piva: d.piva.trim(), cf: d.cf.trim().toUpperCase(), phone: d.phone.trim(), email: d.email.trim(),
-      iban: d.iban.replace(/\s+/g, ' ').trim().toUpperCase(), rate: num(d.rate), validity: d.validity.trim(), iva: d.iva, payment: d.payment.trim(), notes: d.notes.trim()
-    }),
-    empty: () => false, add: () => {}, remove: () => {}
+    apply: d => {
+      const x = Object.assign(biz(), {
+        name: d.name.trim(), tipoSogg: d.tipoSogg || 'persona', nome: d.nome.trim(), cognome: d.cognome.trim(), ragione: d.ragione.trim(),
+        piva: d.piva.replace(/\s/g, ''), cf: d.cf.trim().toUpperCase(), regime: d.regime,
+        via: d.via.trim(), civico: d.civico.trim(), cap: d.cap.trim(), comune: d.comune.trim(), prov: d.prov.trim().toUpperCase(),
+        phone: d.phone.trim(), email: d.email.trim(),
+        iban: d.iban.replace(/\s+/g, ' ').trim().toUpperCase(), rate: num(d.rate), validity: d.validity.trim(), iva: d.iva, payment: d.payment.trim(), notes: d.notes.trim()
+      });
+      x.address = fmtAddr(x); // indirizzo completo per i PDF
+    },
+    empty: () => false, add: () => {}, remove: () => {},
+    init: f => {
+      const sw = () => { const soc = f.querySelector('[name=tipoSogg]:checked').value === 'societa'; f.querySelector('.bz-persona').hidden = soc; f.querySelector('.bz-societa').hidden = !soc; };
+      f.addEventListener('change', e => { if (e.target.name === 'tipoSogg') sw(); }); sw();
+    }
   });
 }
 
@@ -500,7 +533,7 @@ function addQuoteMaterials(j) {
 Object.assign(A, {
   lavMode: id => { S.lavMode = id; render(); },
   qFilter: id => { S.qf = id; render(); },
-  openQuote: id => { S.quoteId = id; S.bollaId = null; render(); toTop(); },
+  openQuote: id => { S.quoteId = id; S.bollaId = null; S.invId = null; render(); toTop(); },
   editQuote: id => quoteForm(getQuote(id)),
   bizForm: () => bizForm(),
   qStatus: v => { const [id, st] = v.split(':'); const q = getQuote(id); if (q) { q.status = st; save(); render(); } },
