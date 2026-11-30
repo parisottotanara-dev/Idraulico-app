@@ -495,9 +495,10 @@ async function makeQuotePdf(q) {
 function chooseCreate() {
   const el = document.createElement('div'); el.className = 'ask-wrap';
   el.innerHTML = `<div class="ask"><h2>Cosa vuoi creare?</h2><p></p>
+    <button class="btn full" data-k="fattura">🧾 Nuova fattura</button>
+    <button class="btn full" data-k="bolla">📄 Nuova bolla di lavoro</button>
     <button class="btn solid full" data-k="job">${ICON.calendar} Nuovo lavoro / appuntamento</button>
     <button class="btn full" data-k="quote">${ICON.doc} Nuovo preventivo</button>
-    <button class="btn full" data-k="bolla">📄 Nuova bolla di lavoro</button>
     <button class="btn full" data-k="" style="background:var(--line);color:var(--text)">Annulla</button></div>`;
   document.body.appendChild(el);
   el.addEventListener('click', e => {
@@ -507,6 +508,7 @@ function chooseCreate() {
     if (b && b.dataset.k === 'job') jobForm(null, S.tab === 'agenda' ? S.day : today());
     if (b && b.dataset.k === 'quote') quoteForm();
     if (b && b.dataset.k === 'bolla') bollaForm();
+    if (b && b.dataset.k === 'fattura') invForm();
   });
 }
 /** Quando un lavoro nasce da un preventivo, i materiali con il "tuo costo" diventano spese del lavoro

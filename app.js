@@ -1,7 +1,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '34';
+const APP_VERSION = '35';
 const KEY = 'idraulico.data.v1';
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -309,8 +309,8 @@ const moreBtn = (total, shown, act) => total > shown ? `<button class="btn full"
 function viewLavori() {
   const unpaid = db.jobs.filter(isUnpaid);
   const f = [['tutti', 'Tutti'], ['programmati', 'Programmati'], ['completati', 'Completati'], ['incassare', `Da incassare${unpaid.length ? ' (' + unpaid.length + ')' : ''}`], ['importanti', '★ Importanti']];
-  const sw = `<div class="seg big-seg"><button class="${S.lavMode !== 'preventivi' && S.lavMode !== 'bolle' ? 'on' : ''}" data-a="lavMode" data-id="lavori">${ICON.calendar} Lavori</button>
-    <button class="${S.lavMode === 'preventivi' ? 'on' : ''}" data-a="lavMode" data-id="preventivi">${ICON.doc} Preventivi</button>
+  const sw = `<div class="seg big-seg"><button class="${S.lavMode === 'preventivi' ? 'on' : ''}" data-a="lavMode" data-id="preventivi">${ICON.doc} Preventivi</button>
+    <button class="${S.lavMode !== 'preventivi' && S.lavMode !== 'bolle' ? 'on' : ''}" data-a="lavMode" data-id="lavori">${ICON.calendar} Lavori</button>
     <button class="${S.lavMode === 'bolle' ? 'on' : ''}" data-a="lavMode" data-id="bolle">📄 Bolle</button></div>`;
   if (S.lavMode === 'preventivi') return { title: 'Lavori', html: sw + viewQuotes() };
   if (S.lavMode === 'bolle') return { title: 'Lavori', html: sw + viewBolle() };
