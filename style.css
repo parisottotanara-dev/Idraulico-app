@@ -285,3 +285,10 @@ input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-sel
 .steps span{font-size:11px;font-weight:650;padding:3px 7px;border-radius:99px;background:var(--line);color:var(--muted)}
 .steps span.on{background:var(--accent-soft);color:var(--accent)}
 .kv span:first-child{overflow-wrap:normal;word-break:normal}.kv span:last-child{min-width:0}
+/* Firme predefinite dei tecnici */
+.techsig-row{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:0 0 8px}
+.techsig-row img{width:96px;height:44px;object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--line)}
+.techsig-row .main{flex:1;min-width:0}
+.btn.techsig{display:flex;gap:10px;justify-content:flex-start}
+.btn.techsig img{width:80px;height:36px;object-fit:contain;background:#fff;border-radius:6px}
+#bDupW{display:block;margin-top:4px}

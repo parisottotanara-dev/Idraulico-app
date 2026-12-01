@@ -392,7 +392,7 @@ Object.assign(A, {
   openRecap: v => {
     const [kind, key] = v.split(':');
     if (key) notifS().seen[key] = 1, save();
-    S.recap = kind; S.jobId = null; S.quoteId = null; S.bollaId = null; S.invId = null; render(); toTop();
+    go({ recap: kind });
   },
   shareRecap: async kind => {
     const t = recapText(kind);

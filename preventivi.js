@@ -288,6 +288,10 @@ function bizForm() {
     <div class="row"><label>Telefono<input name="phone" type="tel" value="${esc(B.phone)}"></label>
       <label>Email<input name="email" type="email" inputmode="email" value="${esc(B.email)}"></label></div>
     <label>IBAN (per i bonifici)<input name="iban" value="${esc(B.iban)}" style="text-transform:uppercase"></label>
+    <div class="sec" style="margin:18px 0 8px">Firme dei tecnici</div>
+    <p class="muted small" style="margin-top:0">Firme salvate di chi fa i lavori: la prima viene messa da sola in ogni nuova bolla. Le firme dei clienti non si salvano qui: il cliente firma ogni volta sulla bolla.</p>
+    <div id="techSigs"></div>
+    <button type="button" class="btn full" id="addTechSig">✍️ Aggiungi una firma</button>
     <div class="sec" style="margin:18px 0 8px">Valori proposti nei nuovi preventivi</div>
     <div class="row"><label>Tariffa oraria (€/h)<input name="rate" inputmode="decimal" placeholder="Es. 35" value="${numIn(B.rate)}"></label>
       <label>Validità (giorni)<input name="validity" inputmode="numeric" value="${esc(B.validity)}"></label></div>
@@ -310,6 +314,32 @@ function bizForm() {
     init: f => {
       const sw = () => { const soc = f.querySelector('[name=tipoSogg]:checked').value === 'societa'; f.querySelector('.bz-persona').hidden = soc; f.querySelector('.bz-societa').hidden = !soc; };
       f.addEventListener('change', e => { if (e.target.name === 'tipoSogg') sw(); }); sw();
+      // firme predefinite dei tecnici
+      const box = f.querySelector('#techSigs');
+      const draw = () => {
+        const L = biz().techSigs || [];
+        box.innerHTML = L.length ? L.map((t, i) => `<div class="techsig-row"><img src="${sigToImg(t.v)}" alt="Firma di ${esc(t.name)}"><div class="main"><b>${esc(t.name)}</b>${i === 0 ? '<div class="muted small">Usata in automatico nelle nuove bolle</div>' : `<button type="button" class="link small" data-tfirst="${t.id}">Usa in automatico</button>`}</div><button type="button" class="link small" style="color:var(--red)" data-tdel="${t.id}">Elimina</button></div>`).join('')
+          : '<p class="muted small" style="margin:0 0 8px">Nessuna firma salvata.</p>';
+      };
+      draw();
+      f.querySelector('#addTechSig').onclick = async () => {
+        const B0 = biz(), def = (B0.techSigs || []).length ? '' : [B0.nome, B0.cognome].filter(Boolean).join(' ');
+        const s = await sigPad('Firma del tecnico da salvare', true, def);
+        if (!s) return;
+        if (!s.name) { alert('Scrivi il nome di chi firma.'); return; }
+        (B0.techSigs = B0.techSigs || []).push({ id: uid(), name: s.name, v: s.v });
+        save(); draw(); toast('Firma salvata');
+      };
+      box.addEventListener('click', async e => {
+        const d = e.target.closest('[data-tdel]'), t1 = e.target.closest('[data-tfirst]'), B0 = biz();
+        if (d) {
+          const t = B0.techSigs.find(x => x.id === d.dataset.tdel);
+          if (!(await askConfirm('Eliminare questa firma?', `La firma di ${t.name} non verrà più proposta. Le bolle già firmate la conservano.`))) return;
+          db.bolle.forEach(b => { if (b.sigTech && b.sigTech.ref === t.id) b.sigTech = { v: t.v, name: t.name, at: b.sigTech.at }; }); // le bolle già firmate restano firmate
+          B0.techSigs = B0.techSigs.filter(x => x !== t); save(); draw();
+        }
+        if (t1) { const i = B0.techSigs.findIndex(x => x.id === t1.dataset.tfirst); B0.techSigs.unshift(B0.techSigs.splice(i, 1)[0]); save(); draw(); }
+      });
     }
   });
 }
@@ -325,7 +355,10 @@ function loadJsPdf() {
   }));
 }
 // i caratteri non stampabili dal font del PDF (es. emoji) vengono tolti
-const pdfTx = s => String(s ?? '').replace(/[   ]/g, ' ').replace(/[^\n\x20-\x7E\xA1-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, '');
+/** Lettere fuori dall'alfabeto latino di base: si usa la più vicina (Ł→L, ś→s, ő→o); emoji e simili si tolgono */
+const TRANSLIT = { 'Ł': 'L', 'ł': 'l', 'Đ': 'D', 'đ': 'd', 'Œ': 'OE', 'œ': 'oe', 'ı': 'i', 'Ħ': 'H', 'ħ': 'h', 'ß': 'ss' };
+const translit = s => String(s ?? '').replace(/[^\x00-\xFF€‚„…–—‘’“”•]/g, ch => TRANSLIT[ch] || ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x00-\xFF]/g, ''));
+const pdfTx = s => translit(s).replace(/[   ]/g, ' ').replace(/[^\n\x20-\x7E\xA1-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, '');
 const pdfMoney = n => pdfTx(eur(n));
 function quotePdf(q, jspdf) {
   const { jsPDF } = jspdf;
@@ -535,7 +568,7 @@ function addQuoteMaterials(j) {
 Object.assign(A, {
   lavMode: id => { S.lavMode = id; render(); },
   qFilter: id => { S.qf = id; render(); },
-  openQuote: id => { S.quoteId = id; S.bollaId = null; S.invId = null; render(); toTop(); },
+  openQuote: id => go({ quoteId: id }),
   editQuote: id => quoteForm(getQuote(id)),
   bizForm: () => bizForm(),
   qStatus: v => { const [id, st] = v.split(':'); const q = getQuote(id); if (q) { q.status = st; save(); render(); } },
@@ -543,7 +576,7 @@ Object.assign(A, {
     const q = getQuote(id); if (!q) return;
     if (!(await askConfirm('Eliminare questo preventivo?', `Preventivo N. ${q.number}${q.client ? ' per ' + q.client : ''}. Non si potrà più recuperare.`))) return;
     db.quotes = db.quotes.filter(x => x !== q); db.jobs.forEach(j => { if (j.quoteId === id) j.quoteId = ''; });
-    S.quoteId = null; save(); render(); toast('Preventivo eliminato');
+    save(); A.back(); toast('Preventivo eliminato');
   },
   shareQuote: async id => {
     const q = getQuote(id); if (!q) return;

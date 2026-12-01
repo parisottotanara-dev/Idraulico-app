@@ -92,9 +92,14 @@ function invCheck(f) {
     const same = db.fatture.filter(x => x !== f && x.num && invYear(x) === invYear(f) && +x.num === +f.num);
     if (same.length) err.push(`Il numero ${f.num}/${invYear(f)} è già usato da un'altra fattura`);
   }
-  const yr = invYear(f), n = f.num || nextInvNum(yr, f);
-  const prevLater = db.fatture.find(x => x !== f && x.num && invYear(x) === yr && +x.num < n && x.date > f.date);
-  if (prevLater) warn.push(`La fattura n. ${invLabel(prevLater)} ha una data successiva (${fmtD(prevLater.date)}): i numeri devono seguire l'ordine delle date`);
+  const yr = invYear(f), n = +(f.num || nextInvNum(yr, f));
+  const prevLater = db.fatture.filter(x => x !== f && x.num && invYear(x) === yr && +x.num < n && x.date > f.date).sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (prevLater) err.push(`Date fuori ordine: la fattura n. ${invLabel(prevLater)} ha data ${fmtD(prevLater.date)}. Questa fattura (n. ${n}/${yr}) deve avere una data uguale o successiva`);
+  const nextEarlier = db.fatture.filter(x => x !== f && x.num && invYear(x) === yr && +x.num > n && x.date < f.date).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (nextEarlier) err.push(`Date fuori ordine: la fattura n. ${invLabel(nextEarlier)} ha data ${fmtD(nextEarlier.date)}, precedente a questa (n. ${n}/${yr})`);
+  if (f.nameCheck) warn.push('Controlla nome e cognome (o ragione sociale) del cliente: sono stati presi dalla bolla');
+  const strani = [invClientName(f), f.clVia, f.clComune, f.causale, ...(f.lines || []).map(l => l.desc)].join(' ').match(/[^\x00-\xFF€‘’“”–—…]/gu);
+  if (strani) warn.push(`Caratteri non ammessi nella fattura elettronica (${[...new Set(strani)].join(' ')}): verranno sostituiti con la lettera più vicina o tolti`);
   const T = invTotals(f);
   if (T.exempt > 77.47 && !f.bollo) warn.push('Operazioni senza IVA oltre 77,47 €: di norma serve la marca da bollo da 2 € (opzione "Imposta di bollo")');
   if (B.regime === 'RF19' && lines.some(l => (l.iva || f.ivaDef) !== 'N2.2')) warn.push('Regime forfettario: di solito tutte le righe vanno senza IVA (N2.2)');
@@ -104,10 +109,12 @@ function invCheck(f) {
 
 /* ---------- XML FatturaPA ---------- */
 // La FatturaPA accetta solo caratteri latini di base: si convertono quelli "tipografici"
-const xTx = s => String(s ?? '').replace(/[’‘`´]/g, "'").replace(/[“”«»]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/€/g, 'EUR')
+const xTx = s => translit(s).replace(/[’‘`´]/g, "'").replace(/[“”«»]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/€/g, 'EUR')
   .replace(/[  ]/g, ' ').replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '').replace(/\s+/g, ' ').trim();
 const xE = s => xTx(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 const xN = (n, d = 2) => (Math.round(num(n) * 10 ** d) / 10 ** d).toFixed(d);
+const xP = n => { const v = num(n); for (let d = 2; d <= 8; d++) if (Math.abs(Math.round(v * 10 ** d) / 10 ** d - v) < 1e-9) return v.toFixed(d); return v.toFixed(8); };
+function telXml(p) { let t = String(p || '').replace(/\D/g, ''); if (t.startsWith('0039')) t = t.slice(4); else if (t.length > 10 && t.startsWith('39')) t = t.slice(2); return t.length >= 5 && t.length <= 12 ? t : ''; }
 const tag = (t, v) => v === undefined || v === null || v === '' ? '' : `<${t}>${v}</${t}>`;
 const cut = (s, n) => xTx(s).slice(0, n);
 function sedeXml(via, civico, cap, comune, prov) {
@@ -124,8 +131,8 @@ function invXml(f) {
   const causale = xTx(f.causale || '');
   const causali = causale ? causale.match(/.{1,200}/g).map(c => tag('Causale', xE(c))).join('') : '';
   const linee = lines.map((l, i) => `<DettaglioLinee><NumeroLinea>${i + 1}</NumeroLinea>${tag('Descrizione', xE(cut(l.desc, 1000)))}`
-    + `<Quantita>${xN(l.qty || 1, 2)}</Quantita>${l.unit ? tag('UnitaMisura', xE(cut(l.unit, 10))) : ''}`
-    + `<PrezzoUnitario>${xN(l.price, 2)}</PrezzoUnitario><PrezzoTotale>${xN(r2(num(l.qty || 1) * num(l.price)))}</PrezzoTotale>`
+    + `<Quantita>${xP(l.qty || 1)}</Quantita>${l.unit ? tag('UnitaMisura', xE(cut(l.unit, 10))) : ''}`
+    + `<PrezzoUnitario>${xP(l.price)}</PrezzoUnitario><PrezzoTotale>${xN(r2(num(l.qty || 1) * num(l.price)))}</PrezzoTotale>`
     + `<AliquotaIVA>${xN(ivaRateOf(l.iva))}</AliquotaIVA>${isNatura(l.iva) ? tag('Natura', l.iva) : ''}</DettaglioLinee>`).join('');
   const riep = T.rows.map(r => `<DatiRiepilogo><AliquotaIVA>${xN(ivaRateOf(r.iva))}</AliquotaIVA>${isNatura(r.iva) ? tag('Natura', r.iva) : ''}`
     + `<ImponibileImporto>${xN(r.imp)}</ImponibileImporto><Imposta>${xN(r.imposta)}</Imposta>`
@@ -137,7 +144,7 @@ function invXml(f) {
 <p:FatturaElettronica versione="FPR12" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2 http://www.fatturapa.gov.it/export/fatturazione/sdi/fatturapa/v1.2/Schema_del_file_xml_FatturaPA_versione_1.2.xsd">
 <FatturaElettronicaHeader>
 <DatiTrasmissione><IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>${(B.cf || B.piva || '').toUpperCase()}</IdCodice></IdTrasmittente><ProgressivoInvio>${f.prog || '00001'}</ProgressivoInvio><FormatoTrasmissione>FPR12</FormatoTrasmissione><CodiceDestinatario>${cd}</CodiceDestinatario>${cd === '0000000' && f.clPec ? tag('PECDestinatario', xE(f.clPec)) : ''}</DatiTrasmissione>
-<CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>${B.piva}</IdCodice></IdFiscaleIVA>${tag('CodiceFiscale', (B.cf || '').toUpperCase())}<Anagrafica>${anagEm}</Anagrafica><RegimeFiscale>${B.regime || 'RF01'}</RegimeFiscale></DatiAnagrafici>${sedeXml(B.via, B.civico, B.cap, B.comune, B.prov)}${B.phone || B.email ? `<Contatti>${tag('Telefono', xE(cut(B.phone, 12)))}${tag('Email', xE(cut(B.email, 256)))}</Contatti>` : ''}</CedentePrestatore>
+<CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>${B.piva}</IdCodice></IdFiscaleIVA>${tag('CodiceFiscale', (B.cf || '').toUpperCase())}<Anagrafica>${anagEm}</Anagrafica><RegimeFiscale>${B.regime || 'RF01'}</RegimeFiscale></DatiAnagrafici>${sedeXml(B.via, B.civico, B.cap, B.comune, B.prov)}${B.phone || B.email ? `<Contatti>${tag('Telefono', telXml(B.phone))}${tag('Email', xE(cut(B.email, 256)))}</Contatti>` : ''}</CedentePrestatore>
 <CessionarioCommittente><DatiAnagrafici>${idCl}<Anagrafica>${anagCl}</Anagrafica></DatiAnagrafici>${sedeXml(f.clVia, f.clCivico, f.clCap, f.clComune, f.clProv)}</CessionarioCommittente>
 </FatturaElettronicaHeader>
 <FatturaElettronicaBody>
@@ -246,6 +253,15 @@ function makeZip(files) { // [{name, data: Uint8Array}] — archivio non compres
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
   return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: 'application/zip' });
 }
+function shrinkImage(url, max) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.8)); };
+    img.onerror = rej; img.src = url;
+  });
+}
+const attData = async a => a.data || (await idbGet('att:' + a.id)) || '';
 const dataUrlBytes = u => { const b = atob(u.split(',')[1] || ''); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
 
 /* ---------- Elenco ---------- */
@@ -390,11 +406,12 @@ function invForm(f) {
         ivaDef: d.ivaDef, lines, bollo: !!d.bollo, pay: d.pay, scadenza: d.scadenza, causale: d.causale.trim()
       });
       if (f.status === 'generata' || f.status === 'scaricata') f.dirty = true; // va rigenerata
+      f.nameCheck = false; // l'utente ha controllato i dati
     },
     empty: () => !(f.clNome || f.clCognome || f.clRagione || (f.lines || []).some(l => l.desc)),
     add: () => db.fatture.push(f),
     remove: () => { db.fatture = db.fatture.filter(x => x !== f); if (S.invId === f.id) S.invId = null; },
-    after: () => { if (isNew) { S.invId = f.id; S.bollaId = null; S.jobId = null; S.quoteId = null; } },
+    after: () => { if (isNew) go({ invId: f.id }, true); },
     delTitle: 'Eliminare la bozza?', delMsg: () => 'La bozza di fattura verrà eliminata.',
     init: frm => {
       const sw = () => { const az = frm.querySelector('[name=clTipo]:checked').value === 'azienda'; frm.querySelectorAll('.cl-priv').forEach(x => x.hidden = az); frm.querySelectorAll('.cl-az').forEach(x => x.hidden = !az); };
@@ -429,12 +446,23 @@ function newInvoice(o) {
   return Object.assign({ id: uid(), created: Date.now(), tipoDoc: 'TD01', num: '', date: today(), status: 'bozza', clTipo: 'privato', clSdi: '0000000',
     ivaDef: defaultIva(), lines: [], bollo: false, pay: '', scadenza: '', causale: '', att: [], log: [{ t: 'Bozza creata', at: Date.now() }] }, o);
 }
+/** Divide "Maria Grazia De Luca" in nome e cognome; riconosce ditte e condomini */
+const PARTICELLE = ['de', 'di', 'da', 'del', 'della', 'delle', 'dei', 'degli', 'dal', 'dalla', 'dello', 'lo', 'la', 'li', 'le', 'van', 'von', 'mac', 'san', 'santa', 'dell'];
+const AZIENDA_RE = /(^|\s)(s\.?r\.?l\.?s?|s\.?p\.?a\.?|s\.?n\.?c\.?|s\.?a\.?s\.?|soc\.?|societ\S*|condominio|cond\.|bar|ristorante|pizzeria|trattoria|hotel|albergo|b&b|studio|edil\S*|impiant\S*|costruzion\S*|termoidraulic\S*|idraulic\S*|immobiliar\S*|ditta|azienda|associazione|parrocchia|scuola|comune|cooperativa|coop\.?|group|service|servizi|f\.lli|fratelli|&|negozio|officina|autofficina|farmacia|panificio|macelleria)(\s|$)/i;
+function splitName(full) {
+  const s = full.trim().replace(/\s+/g, ' ');
+  if (!s || AZIENDA_RE.test(s)) return { azienda: !!s, nome: '', cognome: '' };
+  const p = s.split(' ');
+  if (p.length === 1) return { azienda: false, nome: p[0], cognome: '' };
+  let i = p.length - 1;
+  while (i > 1 && PARTICELLE.includes(p[i - 1].toLowerCase().replace(/'$/, ''))) i--; // "De Luca", "Della Valle"
+  return { azienda: false, nome: p.slice(0, i).join(' '), cognome: p.slice(i).join(' ') };
+}
 /** Fattura dalla bolla: cliente, lavori, manodopera e materiali già compilati */
 function invFromBolla(b) {
   const j = b.jobId && getJob(b.jobId), q = j && j.quoteId && getQuote(j.quoteId);
   const ad = parseAddress(b.address || (j && j.address) || '');
-  const parts = (b.client || '').trim().split(/\s+/);
-  const isAz = /\b(srl|s\.r\.l\.|spa|s\.p\.a\.|snc|sas|condominio|bar|ristorante|hotel|studio|societ)/i.test(b.client || '');
+  const nm = splitName(b.client || ''), isAz = nm.azienda;
   const iv = defaultIva();
   let lines;
   if (q) lines = (q.lines || []).filter(l => l.desc || num(l.price)).map(l => ({ desc: l.desc, qty: num(l.qty) || 1, unit: l.unit === 'a corpo' ? 'a corpo' : (l.unit || ''), price: num(l.price), iva: ({ forf: 'N2.2', occ: 'N1', '0': 'N1' }[q.iva] || q.iva || iv) }));
@@ -448,7 +476,7 @@ function invFromBolla(b) {
   const payMap = { 'Contanti': 'MP01', 'Bonifico': 'MP05', 'POS / Carta': 'MP08', 'Assegno': 'MP02' };
   const f = newInvoice({
     bollaId: b.id, jobId: b.jobId || '', clTipo: isAz ? 'azienda' : 'privato',
-    clNome: isAz ? '' : parts.slice(0, -1).join(' ') || parts[0] || '', clCognome: isAz ? '' : (parts.length > 1 ? parts[parts.length - 1] : ''), clRagione: isAz ? b.client : '',
+    clNome: isAz ? '' : nm.nome, clCognome: isAz ? '' : nm.cognome, clRagione: isAz ? b.client : '', nameCheck: true,
     clVia: ad.via, clCivico: ad.civico, clCap: ad.cap, clComune: ad.comune, clProv: ad.prov, clPec: '', lines,
     pay: payMap[b.pay || (j && j.payMethod)] || '', causale: `Intervento del ${fmtD(b.date)} - bolla di lavoro n. ${b.number}`
   });
@@ -469,7 +497,7 @@ async function invDownload(f, kind) {
     const enc = new TextEncoder(), files = [{ name: invXmlName(f), data: enc.encode(invXml(f)) }, { name: invPdfName(f), data: new Uint8Array(await invPdf(f, lib).arrayBuffer()) }];
     const b = f.bollaId && getBolla(f.bollaId);
     if (b) files.push({ name: pdfTx(bollaFileName(b)).replace(/^Bolla/, 'Rapportino - Bolla'), data: new Uint8Array(await bollaPdf(b, lib).arrayBuffer()) });
-    (f.att || []).forEach(a => files.push({ name: 'Allegati/' + a.name.replace(/[\\/:*?"<>|]+/g, '_'), data: dataUrlBytes(a.data) }));
+    for (const a of f.att || []) { const d = await attData(a); if (d) files.push({ name: 'Allegati/' + a.name.replace(/[\\/:*?"<>|]+/g, '_'), data: dataUrlBytes(d) }); }
     downloadBlob(makeZip(files), `Pacchetto ${invPdfName(f).replace(/\.pdf$/, '')}.zip`);
   }
   if (f.status === 'generata') { f.status = 'scaricata'; logInv(f, 'Scaricata'); }
@@ -480,13 +508,13 @@ Object.assign(A, {
   moneyMode: m => { S.moneyMode = m; render(); },
   invFilter: k => { S.ifl = k; S.iShow = 0; render(); },
   moreInv: () => { S.iShow = (S.iShow || PAGE) + PAGE * 2; $('#list').innerHTML = invList(); },
-  openInv: id => { S.invId = id; render(); toTop(); },
+  openInv: id => go({ invId: id }),
   editInv: id => invForm(getInv(id)),
   invFromBolla: id => {
     const b = getBolla(id); if (!b) return;
     const ex = bollaInv(b); if (ex) { A.openInv(ex.id); return; }
     const f = invFromBolla(b); db.fatture.push(f); save();
-    S.invId = f.id; S.bollaId = null; render(); toTop(); invForm(f);
+    go({ invId: f.id }); invForm(f);
   },
   genInv: async id => {
     const f = getInv(id); if (!f) return;
@@ -525,11 +553,11 @@ Object.assign(A, {
     db.fatture.push(nc); save(); A.openInv(nc.id);
   },
   invCons: id => { const f = getInv(id); if (!f) return; f.conservata = !f.conservata; logInv(f, f.conservata ? 'Conservazione a norma verificata' : 'Conservazione: verifica tolta'); save(); render(); },
-  invAttDel: v => { const [id, i] = v.split(':'); const f = getInv(id); if (!f || locked(f)) return; f.att.splice(+i, 1); save(); render(); },
+  invAttDel: v => { const [id, i] = v.split(':'); const f = getInv(id); if (!f || locked(f)) return; const a = f.att.splice(+i, 1)[0]; if (a && a.id) idbDel('att:' + a.id).catch(() => {}); save(); render(); },
   delInv: async id => {
     const f = getInv(id); if (!f) return;
     if (!(await askConfirm(f.status === 'bozza' ? 'Eliminare la bozza?' : 'Eliminare la fattura?', f.status === 'bozza' ? 'La bozza verrà eliminata.' : `È l'ultima numerata (n. ${invLabel(f)}) e non è ancora stata inviata: il numero tornerà libero.`))) return;
-    db.fatture = db.fatture.filter(x => x !== f); S.invId = null; save(); render(); toast('Eliminata');
+    db.fatture = db.fatture.filter(x => x !== f); save(); A.back(); toast('Eliminata');
   }
 });
 // allegati
@@ -537,9 +565,22 @@ document.addEventListener('change', async e => {
   const inp = e.target.closest && e.target.closest('input[data-att]'); if (!inp) return;
   const f = getInv(inp.dataset.att); if (!f || locked(f)) return;
   for (const file of inp.files) {
-    if (file.size > 5 * 1048576) { alert(`"${file.name}" è troppo grande (massimo 5 MB).`); continue; }
-    const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
-    (f.att = f.att || []).push({ name: file.name, type: file.type, size: file.size, data });
+    let data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
+    let name = file.name, type = file.type;
+    if (/^image\//.test(type) && !/gif|svg/.test(type)) { // foto: lato massimo 1600 px, JPEG (~200-400 KB)
+      try { data = await shrinkImage(data, 1600); type = 'image/jpeg'; name = name.replace(/\.\w+$/, '') + '.jpg'; } catch (e) {}
+    } else if (file.size > 5 * 1048576) { alert(`"${file.name}" è troppo grande (massimo 5 MB).`); continue; }
+    const id = uid();
+    try { await idbSet('att:' + id, data); } catch (e) { alert('Impossibile salvare l\'allegato.'); continue; }
+    (f.att = f.att || []).push({ id, name, type, size: Math.round(data.length * 0.75) });
   }
   logInv(f, 'Allegati aggiornati'); save(); render();
 });
+
+// Allegati salvati dentro i dati (versione precedente): spostati nell'archivio a parte
+setTimeout(async () => {
+  if (!dbReady) return;
+  let moved = 0;
+  for (const f of db.fatture || []) for (const a of f.att || []) if (a.data) { try { a.id = a.id || uid(); await idbSet('att:' + a.id, a.data); delete a.data; moved++; } catch (e) {} }
+  if (moved) save();
+}, 2500);

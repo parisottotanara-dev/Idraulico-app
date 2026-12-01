@@ -1,7 +1,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '35';
+const APP_VERSION = '36';
 const KEY = 'idraulico.data.v1';
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -75,6 +75,10 @@ function idb() {
 async function idbGet(k) {
   const d = await idb();
   return new Promise((res, rej) => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+}
+async function idbDel(k) {
+  const d = await idb();
+  return new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
 }
 async function idbSet(k, v) {
   const d = await idb();
@@ -838,11 +842,21 @@ function csvCell(v) { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' +
 /* ================= Azioni ================= */
 /** Torna in cima al contenuto (scorre solo il riquadro centrale, non la pagina) */
 function toTop() { const m = $('#main'); if (m) m.scrollTop = 0; }
+/* Navigazione tra le pagine di dettaglio (lavoro, preventivo, bolla, fattura, pianificazione):
+   "Indietro" torna alla pagina da cui si è arrivati. */
+const NO_DETAIL = { jobId: null, quoteId: null, bollaId: null, invId: null, recap: null };
+const curDetail = () => ({ jobId: S.jobId || null, quoteId: S.quoteId || null, bollaId: S.bollaId || null, invId: S.invId || null, recap: S.recap || null });
+function go(st, noRender) {
+  const cur = curDetail();
+  if (Object.values(cur).some(Boolean) && JSON.stringify(cur) !== JSON.stringify(Object.assign({}, NO_DETAIL, st))) { S.hist = (S.hist || []).concat([cur]).slice(-20); }
+  Object.assign(S, NO_DETAIL, st);
+  if (!noRender) { render(); toTop(); }
+}
 const shiftMonth = (y, m, d) => { const t = new Date(y, m + d, 1); return [t.getFullYear(), t.getMonth()]; };
 const A = {
-  tab: id => { S.jobShow = S.matShow = S.qShow = S.bShow = 0; S.tab = id; S.jobId = null; S.quoteId = null; S.recap = null; S.bollaId = null; S.invId = null; render(); toTop(); },
-  back: () => { if (S.invId) S.invId = null; else if (S.bollaId) S.bollaId = null; else if (S.quoteId) S.quoteId = null; else if (S.jobId) S.jobId = null; else S.recap = null; render(); },
-  openJob: id => { S.jobId = id; S.quoteId = null; S.bollaId = null; S.invId = null; render(); toTop(); },
+  tab: id => { S.jobShow = S.matShow = S.qShow = S.bShow = 0; S.tab = id; S.hist = []; S.jobId = null; S.quoteId = null; S.recap = null; S.bollaId = null; S.invId = null; render(); toTop(); },
+  back: () => { Object.assign(S, NO_DETAIL, (S.hist || []).pop() || {}); render(); },
+  openJob: id => go({ jobId: id }),
   fab: () => {
     if (S.tab === 'lavori' && S.lavMode === 'preventivi') quoteForm();
     else if (S.tab === 'lavori' && S.lavMode === 'bolle') bollaForm();
@@ -943,7 +957,9 @@ const A = {
   },
   hideInstall: () => { db.settings.hideInstall = true; save(); render(); },
   exportJson: async () => {
-    const ok = await shareFile(`backup-idraulico-${stamp()}.json`, JSON.stringify(db, null, 1), 'application/json');
+    const att = {};
+    for (const f of db.fatture || []) for (const a of f.att || []) if (a.id) { try { const d = await idbGet('att:' + a.id); if (d) att[a.id] = d; } catch (e) {} }
+    const ok = await shareFile(`backup-idraulico-${stamp()}.json`, JSON.stringify(Object.assign({}, db, { attData: att })), 'application/json');
     if (ok) { db.settings.lastBackup = Date.now(); save(); render(); }
   },
   importJson: () => $('#importFile').click(),
@@ -1061,6 +1077,7 @@ $('#importFile').addEventListener('change', async e => {
     const d = JSON.parse(await file.text());
     if (!d || !Array.isArray(d.jobs)) throw new Error('formato');
     if (!confirm(`Ripristinare il backup? (${d.jobs.length} lavori, ${(d.materials || []).length} materiali). I dati attuali verranno sostituiti.`)) return;
+    for (const [k, v] of Object.entries(d.attData || {})) { try { await idbSet('att:' + k, v); } catch (e) {} }
     db = normalize(d); save(); render(); toast('Backup ripristinato');
   } catch (err) { alert('File non valido: scegli un file di backup creato da questa app.'); }
 });
