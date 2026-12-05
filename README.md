@@ -18,5 +18,8 @@ App per iPhone (web app) per gestire impegni, lavori, materiali e conti.
 ## I dati
 I dati restano **solo sul telefono**. Fai ogni tanto **Riepilogo → Salva backup** e conserva il file (iCloud, WhatsApp, email).
 
+Facoltativo: con **Riepilogo → Account e sincronizzazione** (Google o email) gli stessi dati sono su telefono, iPad e computer, anche senza rete (si sincronizza quando torna). Per attivarla una volta: vedi [GUIDA-ACCOUNT.md](GUIDA-ACCOUNT.md).
+
 ## Librerie
 - [jsPDF](https://github.com/parallax/jsPDF) 2.5.2 (licenza MIT, in `vendor/`) per creare i PDF dei preventivi.
+- [Firebase JS SDK](https://github.com/firebase/firebase-js-sdk) 11.10.0 (licenza Apache 2.0, in `vendor/`) per account e sincronizzazione.

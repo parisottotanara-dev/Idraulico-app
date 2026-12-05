@@ -292,3 +292,6 @@ input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-sel
 .btn.techsig{display:flex;gap:10px;justify-content:flex-start}
 .btn.techsig img{width:80px;height:36px;object-fit:contain;background:#fff;border-radius:6px}
 #bDupW{display:block;margin-top:4px}
+/* Account e sincronizzazione */
+.ask{max-height:calc(100dvh - 48px);overflow-y:auto}
+.ask-icon.q{background:var(--accent-soft);color:var(--accent)}

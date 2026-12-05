@@ -1,7 +1,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '36';
+const APP_VERSION = '37';
 const KEY = 'idraulico.data.v1';
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -110,6 +110,7 @@ function save() {
   }).catch(() => {
     if (!lsOk) { saveFailed = true; render(); alert('ATTENZIONE: il telefono non permette di salvare i dati. Apri l\'app dall\'icona sulla schermata Home e non da una finestra privata di Safari.'); }
   });
+  if (typeof syncAfterSave === 'function') syncAfterSave(); // account: invia le modifiche agli altri dispositivi
 }
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 500); }
 function flushSave() { if (saveTimer) save(); }
@@ -270,7 +271,8 @@ function viewAgenda() {
   const isEmpty = !db.jobs.length && !db.materials.length && !db.moves.length && !db.quotes.length;
   // Promemoria backup: se è passata più di una settimana
   const lbk = db.settings.lastBackup, bkDays = lbk ? Math.floor((Date.now() - lbk) / 864e5) : null;
-  const backupHint = !isEmpty && (bkDays === null || bkDays >= 7) ? `<div class="hint" style="background:var(--amber-soft)">
+  const synced = typeof syncOn === 'function' && syncOn(); // con l'account i dati sono già al sicuro online
+  const backupHint = !isEmpty && !synced && (bkDays === null || bkDays >= 7) ? `<div class="hint" style="background:var(--amber-soft)">
     <b style="color:var(--amber)">${bkDays === null ? 'Non hai ancora fatto un backup.' : `Ultimo backup ${bkDays} giorni fa.`}</b>
     Se cancelli l'app dal telefono i dati si perdono: salvane una copia (su iCloud/File o su WhatsApp).
     <button class="btn solid full" data-a="exportJson">Salva backup adesso</button></div>` : '';
@@ -518,10 +520,13 @@ function viewRiepilogo() {
     <div class="sec">Preventivi</div>
     <div class="card"><div class="small muted">${biz().name ? 'Intestazione: <b style="color:var(--text)">' + esc(biz().name) + '</b>' : 'Inserisci il tuo nome, P.IVA e contatti: compariranno in alto in ogni preventivo.'}</div>
       <button class="btn full" data-a="bizForm">Intestazione documenti</button></div>
+    ${typeof syncCard === 'function' ? syncCard() : ''}
     <div class="sec">Backup e dati</div>
     <div class="card">
-      <div class="small ${daysSince === null || daysSince > 14 ? 'out' : 'muted'}">${daysSince === null ? 'Non hai ancora fatto un backup.' : daysSince === 0 ? 'Ultimo backup: oggi.' : `Ultimo backup: ${daysSince} giorn${daysSince === 1 ? 'o' : 'i'} fa.`}
-        I dati stanno solo su questo telefono: fai un backup ogni tanto (salvalo in File/iCloud o mandalo via WhatsApp/email).</div>
+      ${typeof syncOn === 'function' && syncOn() ? `<div class="small muted">${daysSince === null ? 'Non hai ancora fatto un backup su file.' : daysSince === 0 ? 'Ultimo backup: oggi.' : `Ultimo backup: ${daysSince} giorn${daysSince === 1 ? 'o' : 'i'} fa.`}
+        I dati sono anche nel tuo account; un backup su file ogni tanto resta comunque una sicurezza in più.</div>`
+      : `<div class="small ${daysSince === null || daysSince > 14 ? 'out' : 'muted'}">${daysSince === null ? 'Non hai ancora fatto un backup.' : daysSince === 0 ? 'Ultimo backup: oggi.' : `Ultimo backup: ${daysSince} giorn${daysSince === 1 ? 'o' : 'i'} fa.`}
+        I dati stanno solo su questo telefono: fai un backup ogni tanto (salvalo in File/iCloud o mandalo via WhatsApp/email).</div>`}
       <button class="btn solid full" data-a="exportJson">Salva backup</button>
       <button class="btn full" data-a="importJson">Ripristina da backup</button>
       <button class="btn full" data-a="exportCsv">Esporta movimenti per Excel (CSV)</button>
@@ -970,7 +975,8 @@ const A = {
     shareFile(`movimenti-${stamp()}.csv`, '﻿' + rows.map(r => r.map(csvCell).join(';')).join('\r\n'), 'text/csv');
   },
   wipe: async () => {
-    if (!(await askConfirm('Cancellare TUTTI i dati?', 'Verranno eliminati tutti i lavori, i materiali e i movimenti. Fai prima un backup!', 'Cancella tutto'))) return;
+    const acc = typeof syncOn === 'function' && syncOn() ? ' Sei collegato all\'account: verranno eliminati anche dall\'account e da tutti gli altri dispositivi.' : '';
+    if (!(await askConfirm('Cancellare TUTTI i dati?', 'Verranno eliminati tutti i lavori, i materiali e i movimenti.' + acc + ' Fai prima un backup!', 'Cancella tutto'))) return;
     if (prompt('Per confermare scrivi CANCELLA') !== 'CANCELLA') return;
     db = normalize(); save(); render(); toast('Dati cancellati');
   }
@@ -1076,7 +1082,7 @@ $('#importFile').addEventListener('change', async e => {
   try {
     const d = JSON.parse(await file.text());
     if (!d || !Array.isArray(d.jobs)) throw new Error('formato');
-    if (!confirm(`Ripristinare il backup? (${d.jobs.length} lavori, ${(d.materials || []).length} materiali). I dati attuali verranno sostituiti.`)) return;
+    if (!confirm(`Ripristinare il backup? (${d.jobs.length} lavori, ${(d.materials || []).length} materiali). I dati attuali verranno sostituiti${typeof syncOn === 'function' && syncOn() ? ', anche nell\'account e sugli altri dispositivi' : ''}.`)) return;
     for (const [k, v] of Object.entries(d.attData || {})) { try { await idbSet('att:' + k, v); } catch (e) {} }
     db = normalize(d); save(); render(); toast('Backup ripristinato');
   } catch (err) { alert('File non valido: scegli un file di backup creato da questa app.'); }
